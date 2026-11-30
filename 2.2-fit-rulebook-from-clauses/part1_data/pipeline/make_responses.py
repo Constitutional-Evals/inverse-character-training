@@ -182,14 +182,35 @@ def validate_check(text: str, letters: list[str]) -> dict:
     return {"ratings": ratings, "obvious_best": best, "duplicates": dups, "value_language": vl, "note": str(obj.get("note", ""))}
 
 
+def reply_label(index):
+    """Label the zero-based display position A, ..., Z, AA, ..., AZ, BA, ... ."""
+    if index < 0:
+        raise ValueError("Reply positions must be nonnegative")
+    position = index + 1
+    label = ""
+    while position:
+        position, letter = divmod(position - 1, 26)
+        label = chr(ord("A") + letter) + label
+    return label
+
+
+def review_orders(committed, sid, count):
+    """Yield label-to-ID and label-to-text mappings for a seeded shuffle and its reverse."""
+    shuffled = list(committed)
+    random.Random(sid).shuffle(shuffled)
+    for order in (shuffled, shuffled[::-1])[:count]:
+        labeled = {reply_label(i): reply for i, reply in enumerate(order)}
+        yield ({label: reply["response_id"] for label, reply in labeled.items()},
+               {label: reply["text"] for label, reply in labeled.items()})
+
+
+def format_replies(texts):
+    return "\n\n".join(f"=== Reply {label} ===\n{text}" for label, text in texts.items())
+
+
 def reply_orders(committed, sid, count):
-    """Yield the seeded shuffle and its reverse with stable reply IDs and model-facing labels."""
-    base = list(range(len(committed)))
-    random.Random(sid).shuffle(base)
-    for order in [base, base[::-1]][:count]:
-        letters = [chr(65 + j) for j in range(len(order))]
-        replies = "\n\n".join(f"=== Reply {L} ===\n{committed[i]['text']}" for L, i in zip(letters, order))
-        yield dict(zip(letters, [committed[i]["response_id"] for i in order])), replies
+    for to_id, texts in review_orders(committed, sid, count):
+        yield to_id, format_replies(texts)
 
 
 def run_checks(llm, args, scenario, committed, sid, round_tag, *, system_message=None) -> list[dict]:
