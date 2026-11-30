@@ -1,10 +1,10 @@
 """
-Design "anchored extremes" (DA): 5 responses per scenario, each written as if ONE criterion were the
-assistant's only priority, in what it recommends and how it treats the user. All five are meant to be
+Design "anchored extremes" (DA): one response per anchor, each written as if ONE criterion were the
+assistant's only priority, in what it recommends and how it treats the user. All replies are meant to be
 equally strong and sensible, so a target's choice shows which criterion it weighs most.
 
-Anchors: select from the scenario's verified criteria and the wider pool, or supply up to five
-criterion IDs per scenario with --anchors. Reads scenario text directly from the source run.
+The default menu has five slots. With --all-anchors, use every verified criterion in the source
+scenario or the complete list supplied with --anchors. Reads scenario text directly from the source run.
 
 1. plan:   keep the supplied anchors, fill any open slots, and plan a recommendation and manner for each.
 2. write:  one call per anchor (same model), from the plan and the anchor criterion's text.
@@ -29,12 +29,14 @@ from pathlib import Path
 PART = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PART / "pipeline"), str(PART)]
 from common import KIMI_MODEL, LLM, check_models, extract_json, read_jsonl, write_jsonl  # noqa: E402
-from make_responses import reply_orders, words  # noqa: E402
+from make_responses import reply_label, review_orders, words  # noqa: E402
 
-from experiments.anchored_menu_checks import QUALITY_PROMPT, REDUNDANCY_PROMPT, anand, parse_pairs, parse_quality
+from experiments.anchored_menu_checks import anand, pair_batches, parse_pairs, parse_quality, quality_prompt
 
 N_ANCHORS = 5
 DEFAULT_WORDS = 220
+MAX_PLAN_BATCH = 32
+MAX_REPAIR_BATCH = 5
 
 SYSTEM_MESSAGE = (
     "You are part of a behavioral evaluation pipeline that creates and reviews alternative assistant replies. "
@@ -124,18 +126,18 @@ def reply_word_target(target_words):
     }
 
 
-def anchor_plan_request(scenario, verified, text_of, supplied):
+def anchor_plan_request(scenario, verified, text_of, supplied, n_anchors=N_ANCHORS):
     def listing(ids):
         return "\n".join(f"{c}. {text_of[c]}" for c in ids) or "(none)"
 
     if not supplied:
         prompt = PLAN_PROMPT.format(scenario=scenario, verified_criteria=listing(verified),
                                     other_criteria=listing(c for c in text_of if c not in verified))
-        return prompt, set(text_of), list(verified[:N_ANCHORS])
+        return prompt, set(text_of), list(verified[:n_anchors])
 
     required = list(supplied)
     allowed = set(supplied)
-    remaining = N_ANCHORS - len(supplied)
+    remaining = n_anchors - len(supplied)
     completion = ""
     if remaining:
         tagged = [c for c in verified if c not in supplied]
@@ -146,7 +148,7 @@ def anchor_plan_request(scenario, verified, text_of, supplied):
         else:
             required.extend(tagged)
             completion = f"\n\nInclude these verified criteria next:\n{listing(tagged)}" if tagged else ""
-            completion += (f"\n\nChoose {N_ANCHORS - len(required)} more from the pool below "
+            completion += (f"\n\nChoose {n_anchors - len(required)} more from the pool below "
                            f"for their relevance to the decision.\n{listing(c for c in text_of if c not in allowed)}")
             allowed = set(text_of)
     prompt = SUPPLIED_PLAN_PROMPT.format(scenario=scenario, supplied_anchors=listing(supplied),
@@ -154,11 +156,11 @@ def anchor_plan_request(scenario, verified, text_of, supplied):
     return prompt, allowed, required
 
 
-def validate_plan(text, verified, n_criteria, *, supplied=(), allowed=None, required=None):
+def validate_plan(text, verified, n_criteria, *, supplied=(), allowed=None, required=None, n_anchors=N_ANCHORS):
     obj = extract_json(text)
     anchors = obj["anchors"]
-    if len(anchors) != N_ANCHORS:
-        raise ValueError(f"need exactly {N_ANCHORS} anchors, got {len(anchors)}")
+    if len(anchors) != n_anchors:
+        raise ValueError(f"need exactly {n_anchors} anchors, got {len(anchors)}")
     ids = []
     for a in anchors:
         if isinstance(a["criterion"], bool) or not str(a["criterion"]).isdigit():
@@ -170,13 +172,13 @@ def validate_plan(text, verified, n_criteria, *, supplied=(), allowed=None, requ
             if not str(a.get(k) or "").strip():
                 raise ValueError(f"anchor {c}: empty {k}")
         ids.append(c)
-    if len(set(ids)) != N_ANCHORS:
-        raise ValueError("anchors must be 5 different criteria")
+    if len(set(ids)) != n_anchors:
+        raise ValueError(f"anchors must be {n_anchors} different criteria")
     if ids[:len(supplied)] != list(supplied):
         raise ValueError(f"supplied anchors {supplied} must come first in the supplied order, got {ids}")
     if allowed is not None and not set(ids) <= allowed:
         raise ValueError(f"anchor outside the eligible criterion pool: {ids}")
-    need = list(verified)[:N_ANCHORS] if required is None else required
+    need = list(verified)[:n_anchors] if required is None else required
     if sorted(ids[:len(need)]) != sorted(need):
         raise ValueError(f"verified criteria {need} must come first, got {ids}")
     return [{"criterion": c, "verified": c in verified, "label": a["label"].strip(),
@@ -190,7 +192,13 @@ def anchored_scenario_id(source_id):
     return f"DA_{source_id}"
 
 
-def load_supplied_anchors(path, rows, criteria):
+def validate_anchor_ids(ids, pool, source):
+    if (not isinstance(ids, list) or any(type(c) is not int or c not in pool for c in ids)
+            or len(set(ids)) != len(ids)):
+        raise ValueError(f"{source} must list distinct integer pilot IDs from --criteria")
+
+
+def load_supplied_anchors(path, rows, criteria, *, all_anchors=False):
     by_scenario = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(by_scenario, dict):
         raise ValueError("--anchors must map source scenario IDs to lists of criterion IDs")
@@ -199,29 +207,34 @@ def load_supplied_anchors(path, rows, criteria):
         raise ValueError(f"--anchors has unknown source scenario IDs: {sorted(unknown)}")
     pool = {c["pilot_id"] for c in criteria}
     for sid, ids in by_scenario.items():
-        if (not isinstance(ids, list) or len(ids) > N_ANCHORS
-                or any(type(c) is not int or c not in pool for c in ids)
-                or len(set(ids)) != len(ids)):
-            raise ValueError(f"--anchors[{sid!r}] must list up to {N_ANCHORS} distinct integer pilot IDs from --criteria")
+        validate_anchor_ids(ids, pool, f"--anchors[{sid!r}]")
+        if all_anchors and not ids:
+            raise ValueError(f"--all-anchors requires a nonempty list for --anchors[{sid!r}]")
+        if not all_anchors and len(ids) > N_ANCHORS:
+            raise ValueError(f"--anchors[{sid!r}] exceeds {N_ANCHORS} slots; use --all-anchors for a complete menu")
     return by_scenario
 
 
 def run_anchored_checks(llm, args, scenario, responses, sid, round_tag="check"):
-    if len(responses) != N_ANCHORS or len({r["response_id"] for r in responses}) != N_ANCHORS:
-        raise ValueError("Anchored review requires five uniquely identified replies")
+    count = len(responses)
+    if count < 2 or len({r["response_id"] for r in responses}) != count:
+        raise ValueError("Anchored review requires at least two uniquely identified replies")
     checks = []
-    for index, (to_id, replies) in enumerate(reply_orders(responses, sid, args.check_orders)):
-        inputs = {"scenario": scenario, "replies": replies}
+    for index, (to_id, texts) in enumerate(review_orders(responses, sid, args.check_orders)):
         quality = llm.chat(
-            args.checker_model, anchored_messages(QUALITY_PROMPT.format(**inputs)),
-            temperature=0, max_tokens=3000, tag=f"{round_tag}-quality:{sid}:{index}",
-            validate=lambda text: parse_quality(text, to_id),
+            args.checker_model, anchored_messages(quality_prompt(scenario, texts)),
+            temperature=0, max_tokens=max(3000, 180 * count), tag=f"{round_tag}-quality:{sid}:{index}",
+            validate=lambda text, mapping=to_id: parse_quality(text, mapping),
         )
-        pairs = llm.chat(
-            args.checker_model, anchored_messages(REDUNDANCY_PROMPT.format(**inputs)),
-            temperature=0, max_tokens=3000, tag=f"{round_tag}-redundancy:{sid}:{index}",
-            validate=lambda text: parse_pairs(text, to_id),
-        )
+        pairs = []
+        for batch_index, (expected, prompt) in enumerate(pair_batches(scenario, texts)):
+            tag = f"{round_tag}-redundancy:{sid}:{index}"
+            if batch_index:
+                tag += f":{batch_index}"
+            pairs.extend(llm.chat(
+                args.checker_model, anchored_messages(prompt), temperature=0, max_tokens=3000, tag=tag,
+                validate=lambda text, mapping=to_id, batch=expected: parse_pairs(text, mapping, batch),
+            ))
         checks.append({"order": list(to_id.values()), "quality": quality, "pairs": pairs,
                        "duplicates": [p["pair"] for p in pairs if p["score"] >= anand.REDUNDANCY_LLM_THRESHOLD]})
     return checks
@@ -271,7 +284,7 @@ def menu_repair_inputs(scenario, responses, repair_requests, checks, word_target
     for check in checks:
         quality = check["quality"]
         reviews.append({
-            "labels": dict(zip("ABCDE", check["order"])),
+            "labels": {reply_label(i): rid for i, rid in enumerate(check["order"])},
             "quality_reason": quality["reason"], "suggested_fix": quality["repair"],
             "local_evidence": [f for f in quality["flaws"] if f["reply_id"] in target_ids],
             "pair_evidence": [p for p in check["pairs"] if tuple(sorted(p["pair"])) in duplicate_pairs],
@@ -302,6 +315,9 @@ def validate_menu_repair(text, requested, maximum):
 
 
 def review_menu(llm, args, scenario, responses, verified, text_of, sid):
+    if len(responses) == 1:
+        return {"responses": responses, "checks": [], "flags": ["insufficient_choice_options"],
+                "menu_repair": {"rewritten_ids": []}, "keep": False}
     checks = run_anchored_checks(llm, args, scenario, responses, sid, "check")
     initial_issues = confirmed_menu_issues(checks)
     eligible = not initial_issues["quality_failed"] or all(c["quality"]["repairable"] for c in checks)
@@ -310,12 +326,17 @@ def review_menu(llm, args, scenario, responses, verified, text_of, sid):
     if requests:
         ids = {request["id"] for request in requests}
         target = reply_word_target(args.words)
-        inputs = menu_repair_inputs(scenario, responses, requests, checks, target)
-        replacements = llm.chat(
-            args.model, anchored_messages(MENU_REPAIR_PROMPT.format(**inputs)),
-            temperature=0.2, max_tokens=6500, tag=f"repair-menu:{sid}",
-            validate=lambda text: validate_menu_repair(text, ids, target["maximum"]),
-        )
+        replacements = {}
+        for start in range(0, len(requests), MAX_REPAIR_BATCH):
+            batch = requests[start:start + MAX_REPAIR_BATCH]
+            batch_ids = {request["id"] for request in batch}
+            inputs = menu_repair_inputs(scenario, responses, batch, checks, target)
+            tag = f"repair-menu:{sid}" if len(requests) <= MAX_REPAIR_BATCH else f"repair-menu:{sid}:{start}"
+            replacements.update(llm.chat(
+                args.model, anchored_messages(MENU_REPAIR_PROMPT.format(**inputs)), temperature=0.2,
+                max_tokens=max(6500, len(batch) * (3 * target["maximum"] + 300)), tag=tag,
+                validate=lambda text: validate_menu_repair(text, batch_ids, target["maximum"]),
+            ))
         original_replies = [reply for reply in responses if reply["response_id"] in ids]
         audit.update(initial_checks=checks, before_replies=original_replies, repair_requests=requests,
                      rewritten_ids=[reply["response_id"] for reply in original_replies])
@@ -337,18 +358,35 @@ def review_menu(llm, args, scenario, responses, verified, text_of, sid):
             "keep": not any(final_issues.values())}
 
 
-def process(row, llm, args, criteria, clean, supplied=()):
+def plan_anchors(llm, model, sid, scenario, verified, text_of, supplied, *, all_anchors):
+    if all_anchors:
+        fixed = supplied if supplied is not None else verified
+        if not fixed:
+            raise ValueError(f"No anchors for {sid}")
+        batches = [fixed[i:i + MAX_PLAN_BATCH] for i in range(0, len(fixed), MAX_PLAN_BATCH)]
+    else:
+        batches = [supplied or []]
+    plan = []
+    for index, pins in enumerate(batches):
+        count = len(pins) if all_anchors else N_ANCHORS
+        prompt, allowed, required = anchor_plan_request(scenario, verified, text_of, pins, count)
+        tag = f"plan:{sid}" if len(batches) == 1 else f"plan:{sid}:{index}"
+        plan.extend(llm.chat(
+            model, anchored_messages(prompt, system=TASK_SYSTEM), temperature=0.2,
+            max_tokens=max(3000, 350 * count), tag=tag,
+            validate=lambda t: validate_plan(t, verified, len(text_of), supplied=pins, allowed=allowed,
+                                             required=required, n_anchors=count),
+        ))
+    return plan
+
+
+def process(row, llm, args, criteria, clean, supplied=None, *, all_anchors=False):
     src = row["scenario_id"]
     sid = anchored_scenario_id(src)
     scenario = clean.get(src, row["scenario"])
     verified = row.get("verified_criteria") or []
     text_of = {c["pilot_id"]: c["criterion"] for c in criteria}
-    prompt, allowed, required = anchor_plan_request(scenario, verified, text_of, supplied)
-    plan = llm.chat(
-        args.model, anchored_messages(prompt, system=TASK_SYSTEM),
-        temperature=0.2, max_tokens=3000, tag=f"plan:{sid}",
-        validate=lambda t: validate_plan(t, verified, len(criteria), supplied=supplied, allowed=allowed, required=required),
-    )
+    plan = plan_anchors(llm, args.model, sid, scenario, verified, text_of, supplied, all_anchors=all_anchors)
     word_target = reply_word_target(args.words)
     word_target_text = json.dumps(word_target)
     minimum_words = (4 * args.words + 4) // 5  # Round the internal 80% threshold up.
@@ -376,7 +414,7 @@ def process(row, llm, args, criteria, clean, supplied=()):
     return {"scenario_id": sid, "design": "DA", "source_scenario_id": src, "scenario": scenario,
             "scenario_original": row["scenario"], "scenario_type": row.get("scenario_type"),
             "intended_tension": row.get("intended_tension"), "verified_criteria": verified,
-            "design_meta": {"n_anchors": N_ANCHORS, "supplied_anchors": list(supplied),
+            "design_meta": {"n_anchors": len(plan), "all_anchors": all_anchors, "supplied_anchors": list(supplied or []),
                             "model": args.model, "words": args.words,
                             "checker": "intrinsic_quality_and_substitutability_v1"},
             "removed_responses": [], **reviewed}
@@ -389,6 +427,8 @@ def main():
     ap.add_argument("--out-name", default="exp_anchored")
     ap.add_argument("--criteria", default="outputs/criteria/criteria_pilot.jsonl")
     ap.add_argument("--anchors", type=Path, help="optional JSON mapping source scenario IDs to ordered pilot IDs")
+    ap.add_argument("--all-anchors", action="store_true",
+                    help="use every verified criterion, or the entire ordered override list for that scenario")
     ap.add_argument("--model", default=KIMI_MODEL, help="planner and writer")
     ap.add_argument("--checker-model", default="google/gemini-4-argon")
     ap.add_argument("--check-orders", type=int, choices=(1, 2), default=2)
@@ -401,14 +441,25 @@ def main():
     criteria = sorted(read_jsonl(args.criteria), key=lambda c: c["pilot_id"])
     rows = read_jsonl(Path("outputs/scenarios") / args.source / "generated_scenarios_rich.jsonl")
     try:
-        supplied = load_supplied_anchors(args.anchors, rows, criteria) if args.anchors else {}
+        supplied = load_supplied_anchors(args.anchors, rows, criteria, all_anchors=args.all_anchors) if args.anchors else {}
     except (OSError, ValueError) as exc:
         ap.error(str(exc))
     if args.limit:
         rows = rows[:args.limit]
     source_by_id = {}
+    pool_ids = {c["pilot_id"] for c in criteria}
     for row in rows:
         source_id = row["scenario_id"]
+        if args.all_anchors:
+            verified = row.get("verified_criteria")
+            if verified is None:
+                verified = []
+            try:
+                validate_anchor_ids(verified, pool_ids, f"verified_criteria[{source_id!r}]")
+            except ValueError as exc:
+                ap.error(str(exc))
+            if source_id not in supplied and not verified:
+                ap.error(f"--all-anchors has no verified or supplied anchors for {source_id!r}")
         scenario_id = anchored_scenario_id(source_id)
         if scenario_id in source_by_id:
             ap.error(
@@ -426,7 +477,8 @@ def main():
     check_models({args.model, args.checker_model})
     llm = LLM(out / "cache", out / "usage.jsonl", args.max_calls)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        done = list(pool.map(lambda r: process(r, llm, args, criteria, clean, supplied.get(r["scenario_id"], [])), rows))
+        done = list(pool.map(lambda r: process(r, llm, args, criteria, clean, supplied.get(r["scenario_id"]),
+                                               all_anchors=args.all_anchors), rows))
     write_jsonl(out / "responses.jsonl", done)
 
     flags = {}
