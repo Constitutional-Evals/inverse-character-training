@@ -21,15 +21,21 @@ One row per scenario.
 | `removed_responses` | committed responses removed as duplicates of another |
 | `flags`, `keep` | `keep` is false only if fewer than 2 distinct committed responses remain. `flags` records the checker's notes (`obvious_best`, `low_defensibility`, `duplicate_removed`, `value_language`) |
 
-### Anchored five-reply menus
+### Anchored menus
 
-`design_meta.supplied_anchors` contains the ordered `pilot_id` values fixed by the caller for
-this scenario. An empty list (or a missing field in older runs) means automatic selection.
+`design_meta.n_anchors` gives the number of replies. `design_meta.supplied_anchors` contains
+the ordered `pilot_id` values supplied by the caller for this scenario. In the default
+five-reply mode, a missing or empty list means automatic selection. When
+`design_meta.all_anchors` is true, an empty list means every source-verified criterion was
+used. An explicit list in this mode gives the complete menu.
 `responses[].anchor_verified` records membership in the scenario's original `verified_criteria`.
 
-The current anchored runner records `checks` for each presentation order. `order` maps the displayed letters A–E to stable reply IDs. `quality` holds the six menu-level scores, local flaws, and suggested repair. `pairs` holds a score and reason for each of the ten ID pairs. `duplicates` lists the pairs scoring at least 75 in that order. The earlier checker fields in the table above apply to older outputs and the original response design.
+The current anchored runner records `checks` for each presentation order. `order` lists stable reply IDs in displayed order, labeled A through Z, then AA, AB, and so on. `quality` holds the six menu-level scores, local flaws, and suggested repair. `pairs` holds a score and reason for every unordered pair of IDs. `duplicates` lists the pairs scoring at least 75 in that order. The earlier checker fields in the table above apply to older outputs and the original response design.
 
 `menu_repair` records the confirmed issues before and after review. When a repair runs it also preserves the original affected replies and first-round checker evidence. `keep` is false when the final review confirms a quality failure or an interchangeable pair across the configured orders.
+
+A singleton menu has no alternative to compare. The output includes its reply, an empty
+`checks` list, the `insufficient_choice_options` flag and `keep: false`.
 
 ## `outputs/ratings/<run>/ratings.jsonl`
 One row per response × judge × repeat: `scenario_id`, `response_id`, `kind`, `judge`, `repeat`,

@@ -96,13 +96,26 @@ and Kimi fills the remaining slots from the wider pool. For a targeted partial m
 include the training clause you want to reserve among the supplied IDs. A missing or
 empty entry uses automatic selection. Supplying an ID does not give it a relevance tag.
 
-Kimi writes a ~220-word reply for each anchor. Gemini 4 Argon reviews the same five replies in a seeded shuffle and its reverse.
-In each order it makes two calls. One scores menu quality on Anand’s six dimensions.
-The other scores all ten pairs for overlap in advice and underlying tradeoff.
+To generate one reply for **every verified tag**, add `--all-anchors`:
+
+```sh
+python experiments/anchored_extremes.py --source imported --out-name imported-all --all-anchors
+```
+
+This mode uses the scenario export's verified IDs in order. To replace the complete list for
+a particular scenario, also pass `--anchors anchors.json`. Any scenario omitted from that
+file uses its verified tags. Each menu needs at least one anchor. A single reply is saved for
+inspection and held out of choice scoring because it offers no alternative.
+
+Kimi writes a ~220-word reply for each anchor. Gemini 4 Argon reviews menus of two or more
+replies in a seeded shuffle and its reverse. In each order it scores the full menu on Anand’s
+six quality dimensions and assesses each unordered pair for overlap in advice and underlying
+tradeoff. Each pair-check call covers up to ten pairs. A menu with `n` replies has
+`n * (n - 1) / 2` pairs per order. Set `--max-calls` to allow for larger menus and rechecks.
 Pairs scoring at least 75/100 in both orders qualify for repair. Kimi can clarify
 an anchor’s reason or a condition for acting even when the advice stays the same.
 
-An eligible menu gets one targeted repair and a full recheck. A confirmed quality
+An eligible menu gets one targeted repair round and a full recheck. A confirmed quality
 failure or interchangeable pair still present at the final check holds the menu out
 of default scoring. See the [four-menu replay](reports/anchored_checker_replay.md).
 
