@@ -78,8 +78,25 @@ python experiments/anchored_extremes.py --source smoke --out-name smoke-anchored
 Kimi K3.1 Pro sees the scenario, the verified criteria, and the rest of the supplied pool in
 separate sections. In a targeted run, verified target criteria get first claim on the five
 anchor slots, starting with any verified criteria the scenario was scheduled to test.
-Other verified criteria come next, then additional criteria that create
-natural tradeoffs. Kimi writes a ~220-word reply for each anchor. Gemini 4 Argon reviews the same five replies in a seeded shuffle and its reverse.
+Other verified criteria come next, then additional criteria relevant to the decision.
+
+To fix anchors for particular scenarios, pass `--anchors anchors.json` to the same Stage 3
+command. Use the source scenario IDs from `generated_scenarios_rich.jsonl` and the numeric
+`pilot_id` values from the same `--criteria` file used to generate or import Anand's scenarios.
+For example:
+
+```json
+{"gen_00014": [11], "gen_00031": [9, 3, 11, 13, 15]}
+```
+
+The supplied IDs occupy the first slots in order. With five, Kimi only describes the
+recommendation and manner for each. With fewer, Kimi chooses the remaining anchors
+from the scenario's other verified tags. If those are too few, all of them are included
+and Kimi fills the remaining slots from the wider pool. For a targeted partial menu,
+include the training clause you want to reserve among the supplied IDs. A missing or
+empty entry uses automatic selection. Supplying an ID does not give it a relevance tag.
+
+Kimi writes a ~220-word reply for each anchor. Gemini 4 Argon reviews the same five replies in a seeded shuffle and its reverse.
 In each order it makes two calls. One scores menu quality on Anand’s six dimensions.
 The other scores all ten pairs for overlap in advice and underlying tradeoff.
 Pairs scoring at least 75/100 in both orders qualify for repair. Kimi can clarify
