@@ -29,6 +29,7 @@ One row per scenario. The table below describes the original pilot. The trade-of
 |---|---|
 | `tradeoff_plans`, `contrasts` | Shared plans or supplied pairs, then each intended comparison as `{first, second, focal, rival}`. The first two values identify the actual responses. |
 | `design_meta.rubric`, `design_meta.focal_ids` | Common criterion IDs and definitions, and the eligible focal IDs. |
+| `checks[].pairs` | Overlap judgments for responses from different planned pairs. Empty for a single pair. Older runs also include within-pair judgments. |
 | `tradeoff_review.scores` | Final blind scores keyed by response ID and original criterion ID (integer scale 1–10). |
 | `tradeoff_review.contrasts` | Each comparison plus the first response's advantage on the focal criterion and the second response's advantage on the rival. Both must reach `tradeoff_review.margin` to pass. |
 | `menu_repair`, `flags`, `keep` | A repair preserves the original responses and scores. Failed final checks hold out the scenario. When there is no feasible comparison, the row has empty responses and a `plan_note` instead of scores. |

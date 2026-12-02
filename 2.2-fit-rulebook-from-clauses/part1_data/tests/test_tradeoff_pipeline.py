@@ -1,10 +1,8 @@
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
-from itertools import combinations
 import json
 from pathlib import Path
-import re
 import sys
 import tempfile
 import unittest
@@ -63,9 +61,10 @@ class TradeoffPipelineTest(unittest.TestCase):
                           "reason": "Both are credible.", "repair": "", "flaws": []}
                 action = "quality"
             elif task.endswith("-redundancy"):
-                labels = re.findall(r"=== Reply (\w+) ===", prompt)
-                result = {"pairs": [{"pair": list(pair), "score": 10, "reason": "Different advice."}
-                                    for pair in combinations(labels, 2)]}
+                requested = prompt.split("Evaluate only these pairs, once each: ")[1].split(".")[0]
+                pairs = [pair.split("/") for pair in requested.split(", ")]
+                result = {"pairs": [{"pair": pair, "score": 10, "reason": "Different advice."}
+                                    for pair in pairs]}
                 action = "overlap"
             elif task == "tradeoff-reflect":
                 result = "The answer addresses the request."
@@ -116,7 +115,7 @@ class TradeoffPipelineTest(unittest.TestCase):
 
     def test_default_writes_a_joint_pair_and_blindly_verifies_actual_text(self):
         row, actions, plans = self.run_cli("--focal-ids", "2", "--rubric-ids", "2", "3")
-        self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "overlap": 2, "reflect": 2, "rate": 2})
+        self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "reflect": 2, "rate": 2})
         self.assertIn(CRITERIA[2], plans[0])
         self.assertNotIn(CRITERIA[1], plans[0])
         self.assertEqual(row["scenario_id"], "TR_00010")
@@ -132,7 +131,7 @@ class TradeoffPipelineTest(unittest.TestCase):
         supplied = ["Consider how uncertain the forecast is.", "Book the earlier train."]
         flags = self.selection([{"focal": 2, "rival": 3, "responses": supplied}])
         row, actions, _ = self.run_cli(*flags)
-        self.assertEqual(actions, {"quality": 2, "overlap": 2, "reflect": 2, "rate": 2})
+        self.assertEqual(actions, {"quality": 2, "reflect": 2, "rate": 2})
         self.assertEqual([r["text"] for r in row["responses"]], supplied)
         self.assertTrue(row["tradeoff_review"]["passed"])
         self.assertTrue(row["keep"])
@@ -142,6 +141,9 @@ class TradeoffPipelineTest(unittest.TestCase):
         flags = self.selection([{"focal": 2, "rival": 1, "responses": supplied}, {"focal": 2, "rival": 3}])
         row, actions, _ = self.run_cli("--pairs-per-scenario", "2", *flags)
         self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "overlap": 2, "reflect": 4, "rate": 4})
+        ids = [r["response_id"] for r in row["responses"]]
+        for check in row["checks"]:
+            self.assertCountEqual([p["pair"] for p in check["pairs"]], [[a, b] for a in ids[:2] for b in ids[2:]])
         self.assertEqual([r["text"] for r in row["responses"]], [*supplied, *TEXTS])
         self.assertEqual([r["reused"] for r in row["responses"]], [True, True, False, False])
         self.assertEqual([(c["focal"], c["rival"]) for c in row["contrasts"]], [(2, 1), (2, 3)])
@@ -161,7 +163,7 @@ class TradeoffPipelineTest(unittest.TestCase):
             with self.subTest(repaired=repaired):
                 flags = self.selection([{"focal": 2, "rival": 3, "responses": TEXTS}])
                 row, actions, _ = self.run_cli(*flags, ratings_by_round=[False, repaired])
-                self.assertEqual(actions, {"quality": 4, "overlap": 4, "reflect": 4, "rate": 4, "repair": 1})
+                self.assertEqual(actions, {"quality": 4, "reflect": 4, "rate": 4, "repair": 1})
                 self.assertEqual([r["text"] for r in row["menu_repair"]["before_replies"]], TEXTS)
                 self.assertFalse(row["menu_repair"]["initial_tradeoff_review"]["passed"])
                 self.assertEqual(row["tradeoff_review"]["passed"], repaired)

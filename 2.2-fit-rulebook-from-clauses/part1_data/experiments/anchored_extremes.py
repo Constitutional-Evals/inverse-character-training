@@ -222,7 +222,7 @@ def load_supplied_anchors(path, rows, criteria, *, all_anchors=False):
     return by_scenario
 
 
-def run_anchored_checks(llm, args, scenario, responses, sid, round_tag="check"):
+def run_anchored_checks(llm, args, scenario, responses, sid, round_tag="check", *, contrasts=()):
     count = len(responses)
     if count < 2 or len({r["response_id"] for r in responses}) != count:
         raise ValueError("Anchored review requires at least two uniquely identified replies")
@@ -234,7 +234,9 @@ def run_anchored_checks(llm, args, scenario, responses, sid, round_tag="check"):
             validate=lambda text, mapping=to_id: parse_quality(text, mapping),
         )
         pairs = []
-        for batch_index, (expected, prompt) in enumerate(pair_batches(scenario, texts)):
+        labels = {rid: label for label, rid in to_id.items()}
+        planned_pairs = {frozenset((labels[c["first"]], labels[c["second"]])) for c in contrasts}
+        for batch_index, (expected, prompt) in enumerate(pair_batches(scenario, texts, exclude=planned_pairs)):
             tag = f"{round_tag}-redundancy:{sid}:{index}"
             if batch_index:
                 tag += f":{batch_index}"
@@ -322,10 +324,11 @@ def validate_menu_repair(text, requested, maximum):
 
 
 def review_menu(llm, args, scenario, responses, verified, text_of, sid, *, contrasts=None):
+    contrasts = contrasts or ()
     if len(responses) == 1:
         return {"responses": responses, "checks": [], "flags": ["insufficient_choice_options"],
                 "menu_repair": {"rewritten_ids": []}, "keep": False}
-    checks = run_anchored_checks(llm, args, scenario, responses, sid, "check")
+    checks = run_anchored_checks(llm, args, scenario, responses, sid, "check", contrasts=contrasts)
     initial_issues = confirmed_menu_issues(checks)
     eligible = not initial_issues["quality_failed"] or all(c["quality"]["repairable"] for c in checks)
     requests = repairs_requested(responses, verified, initial_issues, text_of) if eligible else []
@@ -375,7 +378,7 @@ def review_menu(llm, args, scenario, responses, verified, text_of, sid, *, contr
             if replacement:
                 responses[index] = {**reply, **replacement, "model": args.model, "label": replacement["recommendation"],
                                     "words": words(replacement["text"]), "edits": [*reply["edits"], "menu_repair"]}
-        checks = run_anchored_checks(llm, args, scenario, responses, sid, "recheck")
+        checks = run_anchored_checks(llm, args, scenario, responses, sid, "recheck", contrasts=contrasts)
         if contrasts:
             audit["initial_tradeoff_review"] = tradeoff_review
             tradeoff_review = verify(responses)
@@ -637,7 +640,7 @@ def main():
                 config = {"rubric": rubric, "focal_ids": focal_ids, "overrides": overrides,
                           "pairs": args.pairs_per_scenario, "margin": args.tradeoff_margin,
                           "writer": args.model, "judge": args.checker_model, "orders": args.check_orders,
-                          "words": args.words, "length_fix": args.length_fix}
+                          "words": args.words, "length_fix": args.length_fix, "overlap_scope": "cross_pair"}
                 identity = digest([config, rows, [clean.get(r["scenario_id"]) for r in rows]])
                 manifest = {"input_digest": identity, "scenario_count": len(rows)}
                 if manifest_path.exists() and read_json(manifest_path) != manifest:

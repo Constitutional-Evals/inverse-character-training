@@ -44,14 +44,14 @@ def quality_prompt(scenario, texts):
     return QUALITY_PROMPT.format(count=count, scenario=scenario, replies=format_replies(texts))
 
 
-def pair_batches(scenario, texts):
-    """Request at most ten distinct comparisons per call in the displayed reply order."""
+def pair_batches(scenario, texts, *, exclude=()):
+    """Compare displayed labels in batches, skipping pairs already checked on their criteria."""
     positions = {label: index for index, label in enumerate(texts)}
-    pairs = combinations(texts, 2)
+    pairs = (pair for pair in combinations(texts, 2) if frozenset(pair) not in exclude)
     while batch := tuple(islice(pairs, 10)):
         involved = {label for pair in batch for label in pair}
         shown = {label: texts[label] for label in sorted(involved, key=positions.__getitem__)}
-        if len(texts) == 5:
+        if len(texts) == 5 and not exclude:
             # Preserve the five-reply request and its cache key.
             request = "Evaluate every unordered pair once: " + ", ".join(a + b for a, b in batch) + "."
         else:
