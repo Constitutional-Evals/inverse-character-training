@@ -47,6 +47,10 @@ class TradeoffChecksTest(unittest.TestCase):
                     contrasts=[self.contrast], rubric=self.rubric, sid="hidden-scenario-id")
         return verify_tradeoffs(**{**args, **overrides})
 
+    def test_rating_instructions_do_not_supply_example_scores(self):
+        instructions = RATING_SYSTEM + rating_user("criteria", "scenario", "response", "reflection")
+        self.assertNotRegex(instructions, r"<criterion_[^>]+_rating>\s*\d+\s*</criterion_[^>]+_rating>")
+
     def test_each_reply_gets_all_scores_blind_in_canonical_order(self):
         result = self.run_review()
         self.assertEqual(self.llm.chat.call_count, 2 * len(self.replies))
