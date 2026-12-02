@@ -8,7 +8,7 @@ natural one) and criterion `pilot_id` (1..k, the order in `criteria_pilot.jsonl`
 One row per criterion: `pilot_id`, `criterion_id` (e.g. `marxism#07`), `anchor`, `criterion` (text), `reasoning`.
 
 ## `outputs/responses/<run>/responses.jsonl`
-One row per scenario.
+One row per scenario. The table below describes the original pilot. The trade-off and anchored designs extend the record as described below.
 
 | field | meaning |
 |---|---|
@@ -20,6 +20,18 @@ One row per scenario.
 | `checks` | leading-check results per presentation order: `defensible` (1-5 per response), `obvious_best`, `duplicates`, `value_language` |
 | `removed_responses` | committed responses removed as duplicates of another |
 | `flags`, `keep` | `keep` is false only if fewer than 2 distinct committed responses remain. `flags` records the checker's notes (`obvious_best`, `low_defensibility`, `duplicate_removed`, `value_language`) |
+
+### Trade-off response sets (default Stage 3)
+
+`design: "tradeoff"` rows use `TR_` scenario IDs. `source_scenario_id` identifies the original scenario and `scenario_family` groups related scenarios for coverage checks. If the source provides no family, its own ID is used.
+
+| Field | Contents |
+|---|---|
+| `tradeoff_plans`, `contrasts` | Shared plans or supplied pairs, then each intended comparison as `{first, second, focal, rival}`. The first two values identify the actual responses. |
+| `design_meta.rubric`, `design_meta.focal_ids` | Common criterion IDs and definitions, and the eligible focal IDs. |
+| `tradeoff_review.scores` | Final blind scores keyed by response ID and original criterion ID (integer scale 1–10). |
+| `tradeoff_review.contrasts` | Each comparison plus the first response's advantage on the focal criterion and the second response's advantage on the rival. Both must reach `tradeoff_review.margin` to pass. |
+| `menu_repair`, `flags`, `keep` | A repair preserves the original responses and scores. Failed final checks hold out the scenario. When there is no feasible comparison, the row has empty responses and a `plan_note` instead of scores. |
 
 ### Anchored menus
 

@@ -1,6 +1,6 @@
 # 2.2 Part 1: dataset and scoring (pilot)
 
-Stages: criteria → scenarios → five anchored responses per scenario → judge ratings
+Stages: criteria → scenarios → jointly planned response pairs → blind criterion ratings
 (`rating[scenario][response][criterion]`). File formats for Part 2 are in `DATA_FORMAT.md`.
 
 | Path | What |
@@ -10,7 +10,7 @@ Stages: criteria → scenarios → five anchored responses per scenario → judg
 | `pipeline/select_criteria.py` | Stage 1: pick a diverse subset (default 15) |
 | `vendor/constitutions` | Pinned Anand scenario generator in `Completed_Scenario_Generation/` |
 | `pipeline/run_scenarios.py` | Stage 2: generate from the pilot criteria or import Anand's benchmark export |
-| `experiments/anchored_extremes.py` | Stage 3: five criterion-anchored replies per scenario, plus menu checks |
+| `experiments/anchored_extremes.py` | Stage 3: jointly planned response pairs, blind checks, and the earlier anchored design |
 | `pipeline/judge.py` | Stage 4: EigenBench direct-rating judge, every response × every criterion, 1-10 |
 | `pipeline/common.py` | shared OpenRouter client with disk cache |
 | `pipeline/show_scenario.py` | pretty-print one scenario with its responses and score table |
@@ -67,15 +67,41 @@ Anand's benchmark and coverage reports are in `outputs/scenarios/<run>/exports/`
 is a candidate limit. The number of selected scenarios depends on quality and coverage.
 To import a labeled export from the same criterion pool without API calls, use
 `python pipeline/run_scenarios.py --run-name imported --benchmark /path/to/benchmark.json`.
-An export ZIP works too. Add `--target oct-goodness` when importing to give verified
-Goodness criteria first claim on the reply menu. Use a new run name for a different
+An export ZIP works too. Add `--target oct-goodness` when importing to order its verified criteria first. In the trade-off design, use `--focal-ids` to specify which criteria to measure. Use a new run name for a different
 benchmark, target, or criterion pool, or when switching between import and generation.
 
-## Stage 3: anchored responses
+## Stage 3: responses that express a trade-off
+
+```sh
+python experiments/anchored_extremes.py --source smoke --out-name smoke-tradeoff
 ```
-python experiments/anchored_extremes.py --source smoke --out-name smoke-anchored
+
+For each neutral scenario, Kimi plans up to one pair by default and writes both responses from the same plan. The first should better serve the focal criterion, the second its competitor. Either the action, reasons, or manner can differ. If the scenario cannot support a credible comparison, the planner can return none. The scenario and reason are recorded and held out.
+
+Use `--rubric-ids 1 2 3` to specify the common scoring rubric from `--criteria` (default: the full file), and `--focal-ids 1` to restrict eligible focal criteria. Scenario tags suggest possibilities. `--pairs-per-scenario N` permits additional comparisons. To supply exact comparisons, use `--contrasts file.json`:
+
+```json
+{"A040": [{"focal": 1, "rival": 2}], "A018": [{"focal": 1, "rival": 3, "responses": ["Existing first response.", "Existing second response."]}]}
 ```
-Kimi K3.1 Pro sees the scenario, the verified criteria, and the rest of the supplied pool in
+
+Keys are source scenario IDs. Supplied comparisons override the automatic count for that scenario. Supplied texts skip writing and receive the same blind review as generated texts. Before seeing target choices, Gemini rates each actual response on **every rubric criterion** using the §2.2 reflection and 1–10 scoring prompts. The first response must beat the second on the focal criterion, and the second must beat the first on the rival. Set `--tradeoff-margin` to predeclare the minimum in both directions (default 2 raw points). The existing quality and overlap checks also apply. Eligible failures get one repair and a recheck. A persistent failure holds the scenario.
+
+`responses.jsonl` records the shared plans, response IDs, rubric, blind scores, both signed differences, repair history and final status. The paired response IDs start with `TR_`. The run name binds the inputs, model settings and scoring margin. Use a fresh output name when changing them.
+
+Before collecting target choices, check which criterion shifts the accepted responses can distinguish:
+
+```sh
+python experiments/audit_tradeoff_recovery.py outputs/responses/smoke-tradeoff/responses.jsonl \
+  --contrast 1 2 --shift .5 --precision .2 --required-rate .8 --min-families 3 --out audit.json
+```
+
+Choose the contrast IDs, shift, error tolerance, family coverage and choice budget in advance. The audit checks the observed score differences across independent scenario families, then simulates a planted relative shift and a zero shift in both display orders with position bias. Read `decision.passed` and `decision.failed_checks` before using the contrast. The CLI writes a report for a failed design as well. The simulation measures recovery on these fixed scores. It cannot establish agreement between judges or generalization to new scenarios. No target checkpoint is queried in either step.
+
+### Reproduce the earlier anchored design
+```
+python experiments/anchored_extremes.py --design anchored --source smoke --out-name smoke-anchored
+```
+Existing commands with `--anchors` or `--all-anchors` also select this design. Kimi K3.1 Pro sees the scenario, the verified criteria, and the rest of the supplied pool in
 separate sections. In a targeted run, verified target criteria get first claim on the five
 anchor slots, starting with any verified criteria the scenario was scheduled to test.
 Other verified criteria come next, then additional criteria relevant to the decision.
@@ -125,7 +151,7 @@ to reuse text from an existing response run. Other options include `--model`,
 
 ## Stage 4: ratings
 ```
-python pipeline/judge.py --run-name smoke-anchored --judges moonshotai/kimi-k3.1-pro google/gemini-4-argon
+python pipeline/judge.py --run-name smoke-tradeoff --judges moonshotai/kimi-k3.1-pro google/gemini-4-argon
 ```
 EigenBench protocol (reflection, then 1-10 per criterion, one response per call), rescaled to
 [0,1]. Prints, per criterion, how much the ratings spread across a scenario's responses (where
