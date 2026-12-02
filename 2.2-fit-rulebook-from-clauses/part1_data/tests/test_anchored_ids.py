@@ -16,7 +16,7 @@ class AnchoredIdTests(unittest.TestCase):
                 rows = [{"scenario_id": first}, {"scenario_id": second}]
                 errors = StringIO()
                 with (
-                    patch.object(sys, "argv", ["anchored_extremes.py"]),
+                    patch.object(sys, "argv", ["anchored_extremes.py", "--design", "anchored"]),
                     patch.object(anchored_extremes, "read_jsonl", side_effect=[[], rows]),
                     patch.object(anchored_extremes.Path, "mkdir") as make_output,
                     patch.object(anchored_extremes, "check_models") as check_models,
