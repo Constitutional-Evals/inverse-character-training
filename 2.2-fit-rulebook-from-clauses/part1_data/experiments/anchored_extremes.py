@@ -41,7 +41,7 @@ from experiments.tradeoff_checks import verify_tradeoffs
 from experiments.anchored_menu_checks import anand, pair_batches, parse_pairs, parse_quality, quality_prompt
 
 N_ANCHORS = 5
-DEFAULT_WORDS = 220
+DEFAULT_WORDS = 120
 MAX_PLAN_BATCH = 32
 MAX_REPAIR_BATCH = 5
 

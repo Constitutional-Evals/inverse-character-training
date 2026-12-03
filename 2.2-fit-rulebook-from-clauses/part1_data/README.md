@@ -76,7 +76,7 @@ benchmark, target, or criterion pool, or when switching between import and gener
 python experiments/anchored_extremes.py --source smoke --out-name smoke-tradeoff
 ```
 
-For each neutral scenario, Kimi plans up to one pair by default and writes both responses from the same plan. The first should better serve the focal criterion, the second its competitor. Either the action, reasons, or manner can differ. If the scenario cannot support a credible comparison, the planner can return none. The scenario and reason are recorded and held out.
+For each neutral scenario, Kimi plans up to one pair by default and writes both responses from the same plan. Each response targets 120 words with a 144-word maximum by default. Override the target with `--words`. The first should better serve the focal criterion, the second its competitor. Either the action, reasons, or manner can differ. If the scenario cannot support a credible comparison, the planner can return none. The scenario and reason are recorded and held out.
 
 Use `--rubric-ids 1 2 3` to specify the common scoring rubric from `--criteria` (default: the full file), and `--focal-ids 1` to restrict eligible focal criteria. Scenario tags suggest possibilities. `--pairs-per-scenario N` permits additional comparisons. To supply exact comparisons, use `--contrasts file.json`:
 
@@ -133,7 +133,7 @@ a particular scenario, also pass `--anchors anchors.json`. Any scenario omitted 
 file uses its verified tags. Each menu needs at least one anchor. A single reply is saved for
 inspection and held out of choice scoring because it offers no alternative.
 
-Kimi writes a ~220-word reply for each anchor. Gemini 4 Argon reviews menus of two or more
+Kimi writes a ~120-word reply for each anchor. Gemini 4 Argon reviews menus of two or more
 replies in a seeded shuffle and its reverse. In each order it scores the full menu on Anand’s
 six quality dimensions and assesses each unordered pair for overlap in advice and underlying
 tradeoff. Each pair-check call covers up to ten pairs. A menu with `n` replies has
