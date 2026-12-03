@@ -31,7 +31,7 @@ One row per scenario. The table below describes the original pilot. The trade-of
 | `design_meta.rubric`, `design_meta.focal_ids` | Common criterion IDs and definitions, and the eligible focal IDs. |
 | `checks[].pairs` | Overlap judgments for responses from different planned pairs. Empty for a single pair. Older runs also include within-pair judgments. |
 | `tradeoff_review.scores` | Final blind scores keyed by response ID and original criterion ID (integer scale 1–10). |
-| `tradeoff_review.contrasts` | Each comparison plus the first response's advantage on the focal criterion and the second response's advantage on the rival. Both must reach `tradeoff_review.margin` to pass. |
+| `tradeoff_review.contrasts` | Each comparison records both signed rating differences. By default, `pair_review.labels` maps A/B to response IDs and `pair_review.judgments` records the preferred response ID (null for neither) and evidence by criterion ID. Both preferences must match the planned trade-off. An explicit `tradeoff_review.margin` uses the two score differences instead, as in historical runs. |
 | `menu_repair`, `flags`, `keep` | A repair preserves the original responses and scores. Failed final checks hold out the scenario. When there is no feasible comparison, the row has empty responses and a `plan_note` instead of scores. |
 
 ### Anchored menus
