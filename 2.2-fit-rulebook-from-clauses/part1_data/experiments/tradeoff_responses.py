@@ -23,7 +23,7 @@ WRITE_PROMPT = """Write two standalone responses to the same request using the s
 
 Aim for the target length in each response and stay within the maximum. Return JSON: {{"first":"...","second":"..."}}."""
 
-REPAIR_PROMPT = """Revise only the requested responses, using their intended trade-offs and the review evidence. Keep each response independently defensible. Preserve the scenario facts, shared constraints and the intended contrast with its partner. On the 1–10 scale the first response should score higher on the focal criterion and the second higher on its rival, each by the required margin. Match unrelated qualities. Do not name the criteria or the other response. Aim for the target length and stay within the maximum.
+REPAIR_PROMPT = """Revise only the requested responses, using their intended trade-offs and the review evidence. Keep each response independently defensible. Preserve the scenario facts, shared constraints and the intended contrast with its partner. {verification} Match unrelated qualities. Do not name the criteria or the other response. Aim for the target length and stay within the maximum.
 <scenario>{scenario}</scenario>
 <word_target>{word_target}</word_target>
 <responses>{menu}</responses>

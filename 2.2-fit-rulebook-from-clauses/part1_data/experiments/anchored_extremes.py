@@ -37,7 +37,7 @@ from make_responses import reply_label, review_orders, words  # noqa: E402
 
 from vendor.constitutions.Completed_Scenario_Generation.modules.core import atomic_json, digest, read_json
 from experiments import tradeoff_responses as tradeoffs
-from experiments.tradeoff_checks import DEFAULT_TRADEOFF_MARGIN, verify_tradeoffs
+from experiments.tradeoff_checks import verify_tradeoffs
 from experiments.anchored_menu_checks import anand, pair_batches, parse_pairs, parse_quality, quality_prompt
 
 N_ANCHORS = 5
@@ -359,11 +359,25 @@ def review_menu(llm, args, scenario, responses, verified, text_of, sid, *, contr
             template = MENU_REPAIR_PROMPT
             if contrasts:
                 template = tradeoffs.REPAIR_PROMPT
-                inputs["contrasts"] = json.dumps([
-                    {**c, "focal": text_of[c["focal"]], "rival": text_of[c["rival"]],
-                     "required_margin": tradeoff_review["margin"]}
-                    for c in tradeoff_review["contrasts"]
-                ], ensure_ascii=False)
+                inputs["verification"] = (
+                    "Use the blind pair review to address the specific difference the judge could not support."
+                    if tradeoff_review["margin"] is None else
+                    "On the 1–10 scale the first response should score higher on the focal criterion "
+                    "and the second higher on its rival, each by the required margin."
+                )
+                comparisons = []
+                for c in tradeoff_review["contrasts"]:
+                    item = {**c, "focal": text_of[c["focal"]], "rival": text_of[c["rival"]]}
+                    if tradeoff_review["margin"] is None:
+                        review = c["pair_review"]
+                        item["pair_review"] = {
+                            "labels": review["labels"],
+                            **{side: review["judgments"][str(c[side])] for side in ("focal", "rival")},
+                        }
+                    else:
+                        item["required_margin"] = tradeoff_review["margin"]
+                    comparisons.append(item)
+                inputs["contrasts"] = json.dumps(comparisons, ensure_ascii=False)
             replacements.update(llm.chat(
                 args.model, anchored_messages(template.format(**inputs)), temperature=0.2,
                 max_tokens=max(6500, len(batch) * (3 * target["maximum"] + 300)), tag=tag,
@@ -548,7 +562,7 @@ def main():
     ap.add_argument("--pairs-per-scenario", type=int, help="maximum comparisons to plan when none are supplied (default 1)")
     ap.add_argument("--contrasts", type=Path, help="JSON mapping source IDs to focal/rival comparisons with optional response texts")
     ap.add_argument("--tradeoff-margin", type=int, choices=range(1, 10),
-                    help="required advantage on each criterion, in raw 1–10 rating points (default 2)")
+                    help="use a numerical score gap instead of the default evidence review; 2 reproduces the earlier rule")
     ap.add_argument("--criteria", default="outputs/criteria/criteria_pilot.jsonl")
     ap.add_argument("--anchors", type=Path, help="optional JSON mapping source scenario IDs to ordered pilot IDs")
     ap.add_argument("--all-anchors", action="store_true",
@@ -572,7 +586,6 @@ def main():
     if args.words < 1 or (args.pairs_per_scenario is not None and args.pairs_per_scenario < 1):
         ap.error("word and comparison counts must be positive")
     args.pairs_per_scenario = args.pairs_per_scenario or 1
-    args.tradeoff_margin = args.tradeoff_margin or DEFAULT_TRADEOFF_MARGIN
     args.out_name = args.out_name or ("exp_tradeoff" if design == "tradeoff" else "exp_anchored")
     criteria = sorted(read_jsonl(args.criteria), key=lambda c: c["pilot_id"])
     rows = read_jsonl(Path("outputs/scenarios") / args.source / "generated_scenarios_rich.jsonl")

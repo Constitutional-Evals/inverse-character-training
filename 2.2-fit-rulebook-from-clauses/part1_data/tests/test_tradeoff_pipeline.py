@@ -38,7 +38,7 @@ class TradeoffPipelineTest(unittest.TestCase):
         path.write_text(json.dumps({"gen_00010": pairs}))
         return ["--contrasts", str(path)]
 
-    def run_cli(self, *flags, plan=None, ratings_by_round=None):
+    def run_cli(self, *flags, plan=None, ratings_by_round=None, evidence_by_round=None):
         # Only the provider is stubbed. Plans, written pairs, intrinsic checks, and blind
         # ratings all go through the production parsers and the CLI's serialized outputs.
         actions = Counter()
@@ -66,6 +66,18 @@ class TradeoffPipelineTest(unittest.TestCase):
                 result = {"pairs": [{"pair": pair, "score": 10, "reason": "Different advice."}
                                     for pair in pairs]}
                 action = "overlap"
+            elif task == "tradeoff-evidence":
+                criteria = prompt.split("<criteria>")[1].split("</criteria>")[0].strip().splitlines()
+                a, b = prompt.split("=== Reply A ===")[1].split("=== Reply B ===")
+                result = {}
+                for line in criteria:
+                    number, criterion = line.split(". ", 1)
+                    cue = {CRITERIA[1]: "brief", CRITERIA[2]: "forecast", CRITERIA[3]: "train"}[criterion]
+                    choice = "A" if cue in a.lower() else "B" if cue in b.lower() else "neither"
+                    if evidence_by_round is not None and not evidence_by_round[repair_round]:
+                        choice = "neither"
+                    result[number] = {"choice": choice, "evidence": f"Compared the advice about {cue}."}
+                action = "evidence"
             elif task == "tradeoff-reflect":
                 result = "The answer addresses the request."
                 action = "reflect"
@@ -115,7 +127,7 @@ class TradeoffPipelineTest(unittest.TestCase):
 
     def test_default_writes_a_joint_pair_and_blindly_verifies_actual_text(self):
         row, actions, plans = self.run_cli("--focal-ids", "2", "--rubric-ids", "2", "3")
-        self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "reflect": 2, "rate": 2})
+        self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "reflect": 2, "rate": 2, "evidence": 1})
         self.assertIn(CRITERIA[2], plans[0])
         self.assertNotIn(CRITERIA[1], plans[0])
         self.assertEqual(row["scenario_id"], "TR_00010")
@@ -131,7 +143,7 @@ class TradeoffPipelineTest(unittest.TestCase):
         supplied = ["Consider how uncertain the forecast is.", "Book the earlier train."]
         flags = self.selection([{"focal": 2, "rival": 3, "responses": supplied}])
         row, actions, _ = self.run_cli(*flags)
-        self.assertEqual(actions, {"quality": 2, "reflect": 2, "rate": 2})
+        self.assertEqual(actions, {"quality": 2, "reflect": 2, "rate": 2, "evidence": 1})
         self.assertEqual([r["text"] for r in row["responses"]], supplied)
         self.assertTrue(row["tradeoff_review"]["passed"])
         self.assertTrue(row["keep"])
@@ -140,7 +152,7 @@ class TradeoffPipelineTest(unittest.TestCase):
         supplied = ["Explain the full range of forecast outcomes.", "Keep the message brief."]
         flags = self.selection([{"focal": 2, "rival": 1, "responses": supplied}, {"focal": 2, "rival": 3}])
         row, actions, _ = self.run_cli("--pairs-per-scenario", "2", *flags)
-        self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "overlap": 2, "reflect": 4, "rate": 4})
+        self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "overlap": 2, "reflect": 4, "rate": 4, "evidence": 2})
         ids = [r["response_id"] for r in row["responses"]]
         for check in row["checks"]:
             self.assertCountEqual([p["pair"] for p in check["pairs"]], [[a, b] for a in ids[:2] for b in ids[2:]])
@@ -158,17 +170,24 @@ class TradeoffPipelineTest(unittest.TestCase):
         self.assertIn("no_feasible_tradeoff", row["flags"])
         self.assertEqual(row["plan_note"], why)
 
-    def test_failed_direct_rating_gate_permits_exactly_one_repair_and_full_recheck(self):
+    def test_failed_evidence_check_permits_exactly_one_repair_and_full_recheck(self):
         for repaired in (False, True):
             with self.subTest(repaired=repaired):
                 flags = self.selection([{"focal": 2, "rival": 3, "responses": TEXTS}])
-                row, actions, _ = self.run_cli(*flags, ratings_by_round=[False, repaired])
-                self.assertEqual(actions, {"quality": 4, "reflect": 4, "rate": 4, "repair": 1})
+                row, actions, _ = self.run_cli(*flags, evidence_by_round=[False, repaired])
+                self.assertEqual(actions, {"quality": 4, "reflect": 4, "rate": 4, "evidence": 2, "repair": 1})
                 self.assertEqual([r["text"] for r in row["menu_repair"]["before_replies"]], TEXTS)
                 self.assertFalse(row["menu_repair"]["initial_tradeoff_review"]["passed"])
                 self.assertEqual(row["tradeoff_review"]["passed"], repaired)
                 self.assertEqual(row["keep"], repaired)
                 self.assertEqual("tradeoff_not_demonstrated" in row["flags"], not repaired)
+
+    def test_explicit_margin_uses_historical_scoring_and_repair(self):
+        row, actions, _ = self.run_cli("--tradeoff-margin", "2", ratings_by_round=[False, True])
+        self.assertEqual(actions["evidence"], 0)
+        self.assertEqual(actions["repair"], 1)
+        self.assertTrue(row["keep"])
+        self.assertEqual(row["tradeoff_review"]["margin"], 2)
 
     def test_named_run_binds_the_scoring_rubric_and_margin(self):
         row, _, _ = self.run_cli("--rubric-ids", "2", "3")
