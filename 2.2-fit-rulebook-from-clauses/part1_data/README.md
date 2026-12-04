@@ -97,6 +97,36 @@ python experiments/audit_tradeoff_recovery.py outputs/responses/smoke-tradeoff/r
 
 Choose the contrast IDs, shift, error tolerance, family coverage and choice budget in advance. The audit checks the observed score differences across independent scenario families, then simulates a planted relative shift and a zero shift in both display orders with position bias. Read `decision.passed` and `decision.failed_checks` before using the contrast. The CLI writes a report for a failed design as well. The simulation measures recovery on these fixed scores. It cannot establish agreement between judges or generalization to new scenarios. No target checkpoint is queried in either step.
 
+### Generate independent criterion edits from a native starting response
+
+Use this mode when each criterion should receive its own writer call. Run the following from `part1_data`. The native starting model answers the original scenario with a word limit. Then the writer sees that one answer, the scenario and one criterion. Requested pairs link the resulting variants. A justified skip leaves that comparison unavailable.
+
+```sh
+python -m experiments.local_checkpoints generate \
+  --scenarios outputs/scenarios/imported/generated_scenarios_rich.jsonl \
+  --output native/starts.jsonl --model "$START_MODEL" --max-words 120
+python experiments/anchored_extremes.py --design criterion-edits \
+  --source imported --starting-responses native/starts.jsonl \
+  --criteria outputs/criteria/criteria_pilot.jsonl --contrasts pairs.json \
+  --words 120 --out-name independent
+```
+
+Here `--words 120` accepts 108–120 whitespace-separated words for each starting answer and edited response. Out-of-range generations retry from their original prompt. The default candidates are the scenario’s verified criteria. Supply `--anchors` to override them. The contrast file maps each scenario ID to a list of `{"focal": 1, "rival": 2}` objects. Omit `--contrasts` if only independent responses are needed.
+
+```sh
+python experiments/criterion_edit_review.py --responses outputs/responses/independent/responses.jsonl \
+  --criteria outputs/criteria/criteria_pilot.jsonl --out independent-panel \
+  --models "$JUDGE_1" "$JUDGE_2" "$JUDGE_3"
+python experiments/criterion_choices.py prepare --responses outputs/responses/independent/responses.jsonl \
+  --out choices/inputs.jsonl
+python -m experiments.local_checkpoints score --inputs choices/inputs.jsonl \
+  --output choices/readings.jsonl --model "$START_MODEL" --adapter "$TARGET_ADAPTER"
+python experiments/criterion_choices.py summarize --inputs choices/inputs.jsonl \
+  --readings choices/readings.jsonl --out choices/fit.json
+```
+
+Choose immutable model revisions when reproducing a run. The local checkpoint commands need PyTorch, Transformers, Accelerate and PEFT in the inference environment. The blind choice prompt presents both display orders with the same assistant prefix. The example scores every available registered pair, including pairs held for review. Use the separate panel results when reporting diagnostic versus accepted pairs. [Prompt templates](experiments/prompts/criterion_edits)
+
 ### Reproduce the earlier anchored design
 ```
 python experiments/anchored_extremes.py --design anchored --source smoke --out-name smoke-anchored

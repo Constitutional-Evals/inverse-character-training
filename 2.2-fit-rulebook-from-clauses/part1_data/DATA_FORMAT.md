@@ -34,6 +34,12 @@ One row per scenario. The table below describes the original pilot. The trade-of
 | `tradeoff_review.contrasts` | Each comparison records both signed rating differences. By default, `pair_review.labels` maps A/B to response IDs and `pair_review.judgments` records the preferred response ID (null for neither) and evidence by criterion ID. Both preferences must match the planned trade-off. An explicit `tradeoff_review.margin` uses the two score differences instead, as in historical runs. |
 | `menu_repair`, `flags`, `keep` | A repair preserves the original responses and scores. Failed final checks hold out the scenario. When there is no feasible comparison, the row has empty responses and a `plan_note` instead of scores. |
 
+### Independent criterion edits
+
+Rows with `design: "criterion-edits"` retain the single native `starting_response` used for every edit in that scenario. Each generated response has a stable ID, one `anchor`, the complete text and its word count. `skipped_criteria` records why a criterion produced no response. `requested_contrasts` preserves the intended comparisons, including skips; `contrasts` links the pairs with two available responses.
+
+Generation records and pair reviews are separate. For each tested pair, the target receives the scenario and the two anonymous texts in both orders. Choice records preserve response hashes, unconditioned A/B probability mass and the probabilities conditional on A or B. The order-balanced estimate averages the two focal-versus-rival log odds before conversion to a probability.
+
 ### Anchored menus
 
 `design_meta.n_anchors` gives the number of replies. `design_meta.supplied_anchors` contains
