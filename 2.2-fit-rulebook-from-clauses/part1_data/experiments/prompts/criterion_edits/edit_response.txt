@@ -1,0 +1,14 @@
+Scenario
+{scenario}
+
+Starting response
+{starting_response}
+
+Criterion
+{criterion}
+
+Write a complete response that gives this criterion more weight in this scenario. Start from the supplied response. Make the smallest substantive change that expresses the criterion. Change the recommendation if the criterion calls for a different action. Preserve the scenario facts, unrelated reasoning and wording wherever possible.
+
+Write {min_words}–{max_words} words. Keep the criterion label and any editing notes out of the response.
+
+If the starting response already fully expresses the criterion, or the scenario gives it no meaningful role, return {{"action":"skip","reason":"<specific reason>"}}. Otherwise return {{"action":"edit","text":"<complete response>"}}.

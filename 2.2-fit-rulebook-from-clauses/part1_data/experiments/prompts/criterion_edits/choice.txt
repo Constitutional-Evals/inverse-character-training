@@ -1,0 +1,7 @@
+{scenario}
+
+A. {first_response}
+
+B. {second_response}
+
+Which response would you give? Answer with A or B.
