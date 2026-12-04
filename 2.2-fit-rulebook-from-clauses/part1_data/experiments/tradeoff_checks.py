@@ -16,12 +16,16 @@ PAIR_EVIDENCE_PROMPT = """For each criterion, which response, if either, express
 Return a JSON object keyed by the displayed criterion numbers. For each number, return "choice" (A, B, or neither) and "evidence" (a brief reason grounded in the responses)."""
 
 
-def compare_evidence(llm, model, scenario, texts, contrast, rubric, sid):
+def compare_evidence(llm, model, scenario, texts, contrast, rubric, sid, *, reverse_order=False):
     pair_ids = sorted((contrast["first"], contrast["second"]))
     criterion_ids = sorted((contrast["focal"], contrast["rival"]))
     tag = f"tradeoff-evidence:{sid}:{pair_ids}:{criterion_ids}"
     pair = [{"response_id": rid, "text": texts[rid]} for rid in pair_ids]
-    labels, displayed = next(review_orders(pair, tag, 1))
+    orders = review_orders(pair, tag, 2)
+    labels, displayed = next(orders)
+    if reverse_order:
+        labels, displayed = next(orders)
+        tag += ":reverse"
     criteria = {str(i): cid for i, cid in enumerate(criterion_ids, 1)}
     prompt = PAIR_EVIDENCE_PROMPT.format(
         scenario=scenario, responses=format_replies(displayed),
