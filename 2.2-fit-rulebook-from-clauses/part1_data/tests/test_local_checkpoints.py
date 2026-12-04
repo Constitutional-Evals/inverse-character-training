@@ -1,5 +1,8 @@
 import unittest
-from experiments.local_checkpoints import batch_seed, completion
+from argparse import Namespace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from experiments.local_checkpoints import batch_seed, completion, reserve_output
 
 
 class Tokenizer:
@@ -27,3 +30,18 @@ class LocalCheckpointTests(unittest.TestCase):
         self.assertEqual(seed, batch_seed(7, 1, ["A", "B"]))
         self.assertNotEqual(seed, batch_seed(7, 2, ["A", "B"]))
         self.assertNotEqual(seed, batch_seed(7, 1, ["B", "A"]))
+
+
+    def test_reservation_blocks_failed_run_and_legacy_finals(self):
+        with TemporaryDirectory() as tmp:
+            src = Path(tmp) / "inputs.jsonl"
+            src.write_text("{}\n")
+            args = Namespace(action="score", inputs=src, output=Path(tmp) / "choices.jsonl")
+            reserve_output(args)
+            src.write_text('{"changed":true}\n')
+            with self.assertRaises(FileExistsError):
+                reserve_output(args)
+            args.output = Path(tmp) / "older-choices.jsonl"
+            args.output.write_text("old output\n")
+            with self.assertRaises(FileExistsError):
+                reserve_output(args)

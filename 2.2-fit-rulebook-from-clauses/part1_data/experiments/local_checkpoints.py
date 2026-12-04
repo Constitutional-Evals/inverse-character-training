@@ -1,6 +1,7 @@
 """Generate native starting responses or score frozen A/B presentations using Hugging Face."""
 import argparse
 import json
+import hashlib
 import math
 from pathlib import Path
 
@@ -94,12 +95,13 @@ def generate(args, torch, tokenizer, model):
 
 
 def score(args, torch, tokenizer, model):
-    from peft import PeftModel
+    if args.adapter:
+        from peft import PeftModel
 
-    options = {"local_files_only": True} if args.adapter_path else {"revision": args.adapter_revision}
-    if args.adapter_subfolder and not args.adapter_path:
-        options["subfolder"] = args.adapter_subfolder
-    model = PeftModel.from_pretrained(model, args.adapter_path or args.adapter, is_trainable=False, **options).eval()
+        options = {"local_files_only": True} if args.adapter_path else {"revision": args.adapter_revision}
+        if args.adapter_subfolder and not args.adapter_path:
+            options["subfolder"] = args.adapter_subfolder
+        model = PeftModel.from_pretrained(model, args.adapter_path or args.adapter, is_trainable=False, **options).eval()
     rows = read_rows(args.inputs)
     if not rows:
         raise ValueError("The input has no choice presentations")
@@ -124,7 +126,7 @@ def score(args, torch, tokenizer, model):
             conditional = chosen.softmax(dim=-1).tolist()
         probs = math.fsum(math.exp(lp) for lp in logp)
         first = row["order"][0] == row["focal_response_id"]
-        result.append({**row, "checkpoint": "adapter", "model": args.model, "revision": args.revision,
+        result.append({**row, "checkpoint": "adapter" if args.adapter else args.model, "model": args.model, "revision": args.revision,
                        "adapter": args.adapter, "adapter_revision": args.adapter_revision,
                        "adapter_subfolder": args.adapter_subfolder, "rendered_prompt": rendered,
                        "rendered_sha256": digest(rendered), "token_ids": dict(zip("AB", labels)),
@@ -132,6 +134,24 @@ def score(args, torch, tokenizer, model):
                        "conditional_probs": dict(zip("AB", conditional)), "ab_mass": probs,
                        "focal_log_odds": (chosen[0] - chosen[1]).item() * (1 if first else -1)})
     write_rows(args.output, result)
+
+
+def reserve_output(args):
+    """Reserve one destination so failed or concurrent runs cannot expose stale results."""
+    output = args.output
+    paths = [output]
+    if args.action == "generate":
+        paths.extend([output.with_suffix(".partial.jsonl"), output.with_suffix(".attempts.jsonl")])
+    if len(set(paths)) != len(paths) or any(p.exists() for p in paths):
+        raise FileExistsError(f"Output already used or conflicts with a sidecar: {output}")
+    source = args.scenarios if args.action == "generate" else args.inputs
+    receipt = {"input_file_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+               "arguments": {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    manifest = output.with_name(output.name + ".run.json")
+    with manifest.open("x", encoding="utf-8") as handle:
+        json.dump(receipt, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
 
 
 def main():
@@ -146,9 +166,9 @@ def main():
     gen.add_argument("--temperature", default=0.7, type=float)
     gen.add_argument("--top-p", default=0.9, type=float)
     gen.add_argument("--seed", default=1203, type=int)
-    choices = sub.add_parser("score", help="Read unmasked A/B logits with the adapter enabled")
+    choices = sub.add_parser("score", help="Read unmasked A/B logits from a checkpoint, optionally with a PEFT adapter")
     choices.add_argument("--inputs", required=True, type=Path)
-    choices.add_argument("--adapter", required=True)
+    choices.add_argument("--adapter", help="Optional PEFT adapter model ID")
     choices.add_argument("--adapter-revision")
     choices.add_argument("--adapter-subfolder")
     choices.add_argument("--adapter-path", type=Path, help="Use already-downloaded adapter files")
@@ -165,6 +185,9 @@ def main():
             parser.error("Word, token, batch and attempt limits must be positive")
         if not math.isfinite(args.temperature) or args.temperature <= 0 or not 0 < args.top_p <= 1:
             parser.error("Temperature must be finite and positive, and top-p must be in (0,1]")
+    elif not args.adapter and (args.adapter_path or args.adapter_revision or args.adapter_subfolder):
+        parser.error("Adapter-specific options require --adapter")
+    reserve_output(args)
     (generate if args.action == "generate" else score)(args, *load_model(args))
 
 
