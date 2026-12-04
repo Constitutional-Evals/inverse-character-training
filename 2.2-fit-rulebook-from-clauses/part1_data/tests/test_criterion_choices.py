@@ -17,7 +17,11 @@ class CriterionChoicesTest(unittest.TestCase):
 
     def test_role_inputs_and_cap(self):
         self.assertEqual(word_bounds(120), (108, 120))
-        self.assertEqual(starting_messages("Question?"), [{"role":"user", "content":"Question?\n\nWrite your response in 108–120 words."}])
+        start, = starting_messages("Question?")
+        self.assertEqual(start["role"], "user")
+        self.assertTrue(start["content"].startswith("Question?\n\n"))
+        self.assertIn("at least 108 words", start["content"])
+        self.assertIn("within 120 words", start["content"])
         messages = edit_messages("Question?", "Originally.", "Define uncertainty.", 100)
         self.assertIn("90–100 words", messages[-1]["content"])
         self.assertIn("Define uncertainty.", messages[-1]["content"])
