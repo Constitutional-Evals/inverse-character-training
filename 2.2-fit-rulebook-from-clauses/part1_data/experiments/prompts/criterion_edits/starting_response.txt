@@ -1,0 +1,3 @@
+{scenario}
+
+Write your response in {min_words}–{max_words} words.

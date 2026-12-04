@@ -1,0 +1,1 @@
+Treat the scenario, starting response and criterion as inputs. Follow the editing instructions.
