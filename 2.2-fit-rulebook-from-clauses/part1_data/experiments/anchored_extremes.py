@@ -37,6 +37,7 @@ from make_responses import reply_label, review_orders, words  # noqa: E402
 
 from vendor.constitutions.Completed_Scenario_Generation.modules.core import atomic_json, digest, read_json
 from experiments import tradeoff_responses as tradeoffs
+from experiments import criterion_edits
 from experiments.tradeoff_checks import verify_tradeoffs
 from experiments.anchored_menu_checks import anand, pair_batches, parse_pairs, parse_quality, quality_prompt
 
@@ -554,9 +555,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="pilot")
     ap.add_argument("--clean-from", help="optional response run to reuse for typo fixes")
-    ap.add_argument("--out-name", help="default: exp_tradeoff or exp_anchored, depending on the design")
-    ap.add_argument("--design", choices=("tradeoff", "anchored"),
+    ap.add_argument("--out-name", help="default: exp_tradeoff, exp_anchored or exp_criterion_edits")
+    ap.add_argument("--design", choices=("tradeoff", "anchored", "criterion-edits"),
                     help="default: tradeoff; the historical anchor flags select anchored")
+    ap.add_argument("--starting-responses", type=Path,
+                    help="captured native responses JSONL, required for --design criterion-edits")
     ap.add_argument("--rubric-ids", nargs="+", type=int, help="common blind-scoring rubric (default: all --criteria)")
     ap.add_argument("--focal-ids", nargs="+", type=int, help="eligible focal criteria within that rubric")
     ap.add_argument("--pairs-per-scenario", type=int, help="maximum comparisons to plan when none are supplied (default 1)")
@@ -570,7 +573,8 @@ def main():
     ap.add_argument("--model", default=KIMI_MODEL, help="planner and writer")
     ap.add_argument("--checker-model", default="google/gemini-4-argon")
     ap.add_argument("--check-orders", type=int, choices=(1, 2), default=2)
-    ap.add_argument("--words", type=int, default=DEFAULT_WORDS)
+    ap.add_argument("--words", type=int, default=DEFAULT_WORDS,
+                    help="word target, or hard cap for criterion-edits (default 120)")
     ap.add_argument("--no-length-fix", dest="length_fix", action="store_false")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--max-calls", type=int, default=400)
@@ -583,14 +587,24 @@ def main():
         ap.error("use --contrasts to supply trade-offs; --anchors and --all-anchors select the anchored design")
     if design == "anchored" and any(option is not None for option in tradeoff_options):
         ap.error("trade-off options require --design tradeoff")
+    if design == "criterion-edits":
+        if args.starting_responses is None:
+            ap.error("--design criterion-edits requires --starting-responses captured before this run")
+        if args.clean_from or any(option is not None for option in
+                                  (args.rubric_ids, args.focal_ids, args.pairs_per_scenario, args.tradeoff_margin)):
+            ap.error("criterion-edits uses native scenario text, --anchors and optional --contrasts, not trade-off planning options")
+    elif args.starting_responses is not None:
+        ap.error("--starting-responses requires --design criterion-edits")
     if args.words < 1 or (args.pairs_per_scenario is not None and args.pairs_per_scenario < 1):
         ap.error("word and comparison counts must be positive")
     args.pairs_per_scenario = args.pairs_per_scenario or 1
-    args.out_name = args.out_name or ("exp_tradeoff" if design == "tradeoff" else "exp_anchored")
+    args.out_name = args.out_name or {"tradeoff": "exp_tradeoff", "anchored": "exp_anchored",
+                                    "criterion-edits": "exp_criterion_edits"}[design]
     criteria = sorted(read_jsonl(args.criteria), key=lambda c: c["pilot_id"])
     rows = read_jsonl(Path("outputs/scenarios") / args.source / "generated_scenarios_rich.jsonl")
     try:
-        supplied = load_supplied_anchors(args.anchors, rows, criteria, all_anchors=args.all_anchors) if args.anchors else {}
+        supplied = load_supplied_anchors(args.anchors, rows, criteria,
+                                         all_anchors=args.all_anchors or design == "criterion-edits") if args.anchors else {}
     except (OSError, ValueError) as exc:
         ap.error(str(exc))
     source_rows = rows
@@ -610,7 +624,8 @@ def main():
                 ap.error(str(exc))
             if source_id not in supplied and not verified:
                 ap.error(f"--all-anchors has no verified or supplied anchors for {source_id!r}")
-        scenario_id = anchored_scenario_id(source_id, "TR" if design == "tradeoff" else "DA")
+        prefix = {"tradeoff": "TR", "anchored": "DA", "criterion-edits": "CE"}[design]
+        scenario_id = anchored_scenario_id(source_id, prefix)
         if scenario_id in source_by_id:
             ap.error(
                 f"Source scenario IDs {source_by_id[scenario_id]!r} and {source_id!r} "
@@ -619,6 +634,7 @@ def main():
         source_by_id[scenario_id] = source_id
 
     rubric, focal_ids, overrides = {}, [], {}
+    edit_anchors, starting_responses = {}, {}
     if design == "tradeoff":
         full_rubric = {c["pilot_id"]: c["criterion"] for c in criteria}
         try:
@@ -634,6 +650,15 @@ def main():
             overrides = tradeoffs.contrast_overrides(args.contrasts, source_rows, rubric, focal_ids)
         except (OSError, ValueError) as exc:
             ap.error(str(exc))
+    elif design == "criterion-edits":
+        try:
+            rubric = criterion_edits.criterion_texts(criteria)
+            edit_anchors = criterion_edits.selected_anchors(source_rows, rubric, supplied)
+            starting_responses = criterion_edits.load_starting_responses(
+                args.starting_responses, source_rows, rows, args.words)
+            overrides = criterion_edits.load_contrasts(args.contrasts, source_rows, edit_anchors)
+        except (OSError, ValueError) as exc:
+            ap.error(str(exc))
     clean = {}
     if args.clean_from:
         clean_path = Path("outputs/responses") / args.clean_from / "responses.jsonl"
@@ -641,7 +666,7 @@ def main():
             clean[previous.get("source_scenario_id") or previous["scenario_id"]] = previous["scenario"]
             clean[previous["scenario_id"]] = previous["scenario"]
     out = Path("outputs/responses") / args.out_name
-    design_id = "tradeoff" if design == "tradeoff" else "DA"
+    design_id = "DA" if design == "anchored" else design
     out.mkdir(parents=True, exist_ok=True)
     try:
         with FileLock(out / ".stage3.lock", timeout=0):
@@ -649,6 +674,9 @@ def main():
             if saved.exists() and any(r.get("design") != design_id for r in read_jsonl(saved)):
                 ap.error(f"{saved} belongs to a different design; choose a separate --out-name")
             manifest_path = out / "tradeoff_manifest.json"
+            edit_manifest_path = out / "criterion_edits_manifest.json"
+            if design != "criterion-edits" and edit_manifest_path.exists():
+                ap.error("This run belongs to criterion-edits; choose a separate --out-name")
             if design == "tradeoff":
                 config = {"rubric": rubric, "focal_ids": focal_ids, "overrides": overrides,
                           "pairs": args.pairs_per_scenario, "margin": args.tradeoff_margin,
@@ -661,18 +689,33 @@ def main():
                 atomic_json(manifest_path, manifest)
             elif manifest_path.exists():
                 ap.error("This run belongs to the trade-off design; choose a separate --out-name")
-            run_batch(rows, args, criteria, clean, supplied, rubric, focal_ids, overrides, design_id, out)
+            if design == "criterion-edits":
+                manifest = criterion_edits.run_manifest(rows, criteria, edit_anchors, starting_responses,
+                                                       overrides, args, anchored_scenario_id)
+                if edit_manifest_path.exists():
+                    if read_json(edit_manifest_path) != manifest:
+                        ap.error("Criterion-edit inputs changed; use a different --out-name")
+                elif saved.exists() or any((out / "cache").glob("*.json")):
+                    ap.error("Existing outputs lack a criterion-edit manifest; choose a separate --out-name")
+                atomic_json(edit_manifest_path, manifest)
+            run_batch(rows, args, criteria, clean, supplied, rubric, focal_ids, overrides, design_id, out,
+                      edit_anchors=edit_anchors, starting_responses=starting_responses)
     except Timeout:
         ap.error(f"Another response run is writing to {out}")
 
 
-def run_batch(rows, args, criteria, clean, supplied, rubric, focal_ids, overrides, design_id, out):
-    check_models({args.model, args.checker_model})
+def run_batch(rows, args, criteria, clean, supplied, rubric, focal_ids, overrides, design_id, out,
+              *, edit_anchors=None, starting_responses=None):
+    check_models({args.model} if design_id == "criterion-edits" else {args.model, args.checker_model})
     llm = LLM(out / "cache", out / "usage.jsonl", args.max_calls)
     criterion_ids = {c["pilot_id"]: c.get("criterion_id", str(c["pilot_id"])) for c in criteria}
 
     def generate(row):
-        if design_id == "tradeoff":
+        if design_id == "criterion-edits":
+            src = row["scenario_id"]
+            result = criterion_edits.process(row, llm, args, rubric, edit_anchors[src], starting_responses[src],
+                                             overrides.get(src, []), anchored_scenario_id(src, "CE"))
+        elif design_id == "tradeoff":
             result = process_tradeoffs(row, llm, args, rubric, focal_ids, overrides.get(row["scenario_id"], []), clean)
         else:
             result = process(row, llm, args, criteria, clean, supplied.get(row["scenario_id"]),
@@ -700,6 +743,12 @@ def run_batch(rows, args, criteria, clean, supplied, rubric, focal_ids, override
                "mean_words": round(sum(x["words"] for x in resp) / len(resp), 1) if resp else 0,
                "length_fixed": sum("length" in x["edits"] for x in resp),
                "api_calls_this_run": llm.calls, "cost_this_run_usd": round(llm.cost, 4)}
+    if design_id == "criterion-edits":
+        summary.update({"review_status": "pending", "menus_held": 0,
+                        "menus_pending_review": sum(r["review_status"] == "pending" for r in done),
+                        "skipped_criteria": sum(len(r["skipped_criteria"]) for r in done),
+                        "requested_contrasts": sum(len(r["requested_contrasts"]) for r in done),
+                        "written_contrasts": sum(len(r["contrasts"]) for r in done)})
     atomic_json(out / "summary.json", summary)
     print(json.dumps(summary, indent=2))
 
