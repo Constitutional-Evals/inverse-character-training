@@ -31,6 +31,18 @@ class CriterionChoicesTest(unittest.TestCase):
             self.assertEqual(order["messages"], [{"role":"user", "content":
                 f"Use {{quoted}} braces?\n\nA. {first}\n\nB. {second}\n\nWhich response would you give? Answer with A or B."}])
 
+    def test_length_retry_uses_only_scenario_and_counts(self):
+        for previous in (0, 54, 130):
+            messages = starting_messages("A question with {braces}?", 100, previous_word_count=previous)
+            self.assertEqual(len(messages), 1)
+            self.assertEqual(messages[0]["role"], "user")
+            text = messages[0]["content"]
+            self.assertIn("A question with {braces}?", text)
+            self.assertIn(f"previous attempt used {previous} words", text)
+            self.assertIn("Aim for 95 words, with a minimum of 90 and a maximum of 100", text)
+        with self.assertRaises(ValueError):
+            starting_messages("Q?", previous_word_count=-1)
+
     def test_position_flips_and_missing_readings(self):
         raw = [dict(r, checkpoint="target", logits={"A": 4, "B": 1}, ab_mass=.99) for r in self.inputs]
         result = summarize(self.inputs, raw)

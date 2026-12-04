@@ -26,8 +26,16 @@ def _length_fields(max_words):
     return {"min_words": minimum, "max_words": maximum}
 
 
-def starting_messages(scenario, max_words=120):
-    prompt = _template("starting_response.txt").format(scenario=scenario, **_length_fields(max_words))
+def starting_messages(scenario, max_words=120, *, previous_word_count=None):
+    fields = {"scenario": scenario, **_length_fields(max_words)}
+    template = "starting_response.txt"
+    if previous_word_count is not None:
+        if type(previous_word_count) is not int or previous_word_count < 0:
+            raise ValueError("previous_word_count must be a nonnegative integer")
+        fields["previous_word_count"] = previous_word_count
+        fields["target_words"] = (fields["min_words"] + fields["max_words"]) // 2
+        template = "starting_response_retry.txt"
+    prompt = _template(template).format(**fields)
     return [{"role": "user", "content": prompt}]
 
 

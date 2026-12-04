@@ -111,7 +111,7 @@ python experiments/anchored_extremes.py --design criterion-edits \
   --words 120 --out-name independent
 ```
 
-Here `--words 120` accepts 108–120 whitespace-separated words for each starting answer and edited response. Out-of-range generations retry from their original prompt. The default candidates are the scenario’s verified criteria. Supply `--anchors` to override them. The contrast file maps each scenario ID to a list of `{"focal": 1, "rival": 2}` objects. Omit `--contrasts` if only independent responses are needed.
+Here `--words 120` accepts 108–120 whitespace-separated words for each starting answer and edited response. After a rejected starting answer, the same checkpoint receives the scenario, the previous word count and the target length in a fresh conversation. Its first naturally completed answer within bounds is retained. The writer retries invalid edits from its original prompt. The default candidates are the scenario’s verified criteria. Supply `--anchors` to override them. The contrast file maps each scenario ID to a list of `{"focal": 1, "rival": 2}` objects. Omit `--contrasts` if only independent responses are needed.
 
 ```sh
 python experiments/criterion_edit_review.py --responses outputs/responses/independent/responses.jsonl \

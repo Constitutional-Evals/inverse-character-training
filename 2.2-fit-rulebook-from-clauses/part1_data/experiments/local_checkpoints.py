@@ -51,10 +51,7 @@ def generate(args, torch, tokenizer, model):
         sid, scenario = row["scenario_id"], row["scenario"]
         if not sid or sid in by_id or not isinstance(scenario, str) or not scenario.strip():
             raise ValueError(f"Empty or duplicate scenario: {sid!r}")
-        messages = starting_messages(scenario, args.max_words)
-        rendered = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        by_id[sid] = {"scenario_id": sid, "scenario": scenario, "scenario_sha256": digest(scenario),
-                      "messages": messages, "rendered_prompt": rendered, "prompt_sha256": digest(rendered)}
+        by_id[sid] = {"scenario_id": sid, "scenario": scenario, "scenario_sha256": digest(scenario)}
     if not by_id:
         raise ValueError("The input has no scenarios")
     bounds = word_bounds(args.max_words)
@@ -62,14 +59,21 @@ def generate(args, torch, tokenizer, model):
     eos_ids = {eos} if isinstance(eos, int) else set(eos or [])
     if not eos_ids:
         raise ValueError("The model must define an EOS token")
-    accepted, attempts = {}, []
+    accepted, attempts, previous_counts = {}, [], {}
     for attempt in range(1, args.max_attempts + 1):
         pending = [sid for sid in by_id if sid not in accepted]
         for start in range(0, len(pending), args.batch_size):
             ids = pending[start:start + args.batch_size]
             seed = batch_seed(args.seed, attempt, ids)
             torch.manual_seed(seed)
-            prompts = [by_id[sid]["rendered_prompt"] for sid in ids]
+            batch_prompts = {}
+            for sid in ids:
+                count = previous_counts.get(sid)
+                messages = starting_messages(by_id[sid]["scenario"], args.max_words, previous_word_count=count)
+                rendered = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+                batch_prompts[sid] = {"messages": messages, "rendered_prompt": rendered,
+                                      "prompt_sha256": digest(rendered), "previous_word_count": count}
+            prompts = [batch_prompts[sid]["rendered_prompt"] for sid in ids]
             encoded = tokenizer(prompts, return_tensors="pt", padding=True, add_special_tokens=False).to(model.device)
             with torch.inference_mode():
                 tokens = model.generate(**encoded, do_sample=True, temperature=args.temperature,
@@ -80,9 +84,11 @@ def generate(args, torch, tokenizer, model):
                 receipt = {"attempt": attempt, "seed": seed, "batch_position": slot, "batch_ids": ids,
                            "source_seed": args.seed, "temperature": args.temperature, "top_p": args.top_p,
                            "max_new_tokens": args.max_new_tokens}
-                attempts.append({"scenario_id": sid, "prompt_sha256": by_id[sid]["prompt_sha256"], **receipt, **answer})
+                attempts.append({"scenario_id": sid, **batch_prompts[sid], **receipt, **answer})
+                previous_counts[sid] = answer["word_count"]
                 if answer["accepted"]:
-                    accepted[sid] = {**by_id[sid], **answer, **receipt, "source": "generated", "model": args.model,
+                    accepted[sid] = {**by_id[sid], **batch_prompts[sid], **answer, **receipt,
+                                     "source": "generated", "model": args.model,
                                      "revision": args.revision or getattr(model.config, "_commit_hash", None)}
             write_rows(args.output.with_suffix(".attempts.jsonl"), attempts)
             write_rows(args.output.with_suffix(".partial.jsonl"), [accepted[sid] for sid in by_id if sid in accepted])
