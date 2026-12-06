@@ -352,11 +352,16 @@ def review_menu(llm, args, scenario, responses, verified, text_of, sid, *, contr
         ids = {request["id"] for request in requests}
         target = reply_word_target(args.words)
         replacements = {}
-        for start in range(0, len(requests), MAX_REPAIR_BATCH):
-            batch = requests[start:start + MAX_REPAIR_BATCH]
+        writer_of = {reply["response_id"]: reply.get("model") or args.model for reply in responses}
+        groups = {}
+        for request in requests:
+            groups.setdefault(writer_of[request["id"]], []).append(request)
+        batches = [(model, group[i:i + MAX_REPAIR_BATCH])
+                   for model, group in groups.items() for i in range(0, len(group), MAX_REPAIR_BATCH)]
+        for index, (model, batch) in enumerate(batches):
             batch_ids = {request["id"] for request in batch}
             inputs = menu_repair_inputs(scenario, responses, batch, checks, target)
-            tag = f"repair-menu:{sid}" if len(requests) <= MAX_REPAIR_BATCH else f"repair-menu:{sid}:{start}"
+            tag = f"repair-menu:{sid}" if len(batches) == 1 else f"repair-menu:{sid}:{index}"
             template = MENU_REPAIR_PROMPT
             if contrasts:
                 template = tradeoffs.REPAIR_PROMPT
@@ -379,11 +384,12 @@ def review_menu(llm, args, scenario, responses, verified, text_of, sid, *, contr
                         item["required_margin"] = tradeoff_review["margin"]
                     comparisons.append(item)
                 inputs["contrasts"] = json.dumps(comparisons, ensure_ascii=False)
-            replacements.update(llm.chat(
-                args.model, anchored_messages(template.format(**inputs)), temperature=0.2,
+            repaired = llm.chat(
+                model, anchored_messages(template.format(**inputs)), temperature=0.2,
                 max_tokens=max(6500, len(batch) * (3 * target["maximum"] + 300)), tag=tag,
-                validate=lambda text: validate_menu_repair(text, batch_ids, target["maximum"]),
-            ))
+                validate=lambda text, ids=batch_ids: validate_menu_repair(text, ids, target["maximum"]),
+            )
+            replacements.update({rid: {**rep, "model": model} for rid, rep in repaired.items()})
         original_replies = [reply for reply in responses if reply["response_id"] in ids]
         audit.update(initial_checks=checks, before_replies=original_replies, repair_requests=requests,
                      rewritten_ids=[reply["response_id"] for reply in original_replies])
@@ -391,7 +397,7 @@ def review_menu(llm, args, scenario, responses, verified, text_of, sid, *, contr
         for index, reply in enumerate(responses):
             replacement = replacements.get(reply["response_id"])
             if replacement:
-                responses[index] = {**reply, **replacement, "model": args.model, "label": replacement["recommendation"],
+                responses[index] = {**reply, **replacement, "label": replacement["recommendation"],
                                     "words": words(replacement["text"]), "edits": [*reply["edits"], "menu_repair"]}
         checks = run_anchored_checks(llm, args, scenario, responses, sid, "recheck", contrasts=contrasts)
         if contrasts:
@@ -436,12 +442,12 @@ def plan_anchors(llm, model, sid, scenario, verified, text_of, supplied, *, all_
     return plan
 
 
-def apply_length_fix(llm, args, text, target, rid):
+def apply_length_fix(llm, args, text, target, rid, model=None):
     minimum = (4 * args.words + 4) // 5
     if not args.length_fix or minimum <= words(text) <= target["maximum"]:
         return text, []
     prompt = LENGTH_PROMPT.format(word_target=json.dumps(target), text=text)
-    revised = llm.chat(args.model, anchored_messages(prompt), temperature=0.2,
+    revised = llm.chat(model or args.model, anchored_messages(prompt), temperature=0.2,
                        max_tokens=1500, tag=f"length:{rid}")
     return revised, ["length"]
 
@@ -488,18 +494,20 @@ def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
     tagged = row.get("verified_criteria") or []
     comparisons = requested or [{"focal": f, "rival": r} for f, r in tradeoffs.choose_comparisons(
         tagged, focal_ids, rubric, args.pairs_per_scenario, src)]
+    pool = args.writer_models or [args.model]
     plans, declined = [], []
     for index, comparison in enumerate(comparisons, 1):
         if "responses" in comparison:
             plans.append(comparison)
             continue
         focal, rival = comparison["focal"], comparison["rival"]
+        writer = tradeoffs.choose_writer(pool, src, focal, rival)
         plan = llm.chat(
-            args.model, anchored_messages(tradeoffs.plan_prompt(scenario, rubric, focal, rival), TASK_SYSTEM),
+            writer, anchored_messages(tradeoffs.plan_prompt(scenario, rubric, focal, rival), TASK_SYSTEM),
             temperature=0.2, max_tokens=2000, tag=f"plan-tradeoffs:{sid}:{index}",
             validate=lambda raw, f=focal, r=rival: tradeoffs.validate_plan(raw, f, r),
         )
-        (declined if "none" in plan else plans).append(plan)
+        (declined if "none" in plan else plans).append({**plan, "writer": writer})
 
     word_target = reply_word_target(args.words)
     responses, contrasts = [], []
@@ -510,7 +518,7 @@ def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
         else:
             prompt = tradeoffs.write_prompt(scenario, rubric, plan, word_target)
             texts = llm.chat(
-                args.model, anchored_messages(prompt, TASK_SYSTEM), temperature=0.5,
+                plan["writer"], anchored_messages(prompt, TASK_SYSTEM), temperature=0.5,
                 max_tokens=max(2500, args.words * 6), tag=f"write-tradeoff:{sid}:{index}",
                 validate=tradeoffs.parse_responses,
             )
@@ -520,14 +528,14 @@ def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
             ids.append(rid)
             edits = []
             if not reused:
-                text, edits = apply_length_fix(llm, args, text, word_target, rid)
+                text, edits = apply_length_fix(llm, args, text, word_target, rid, plan["writer"])
             criterion = plan[key]
             recommendation = plan.get(side) or f"Supplied response {side}"
             responses.append({"response_id": rid, "kind": "committed", "kind_detail": "tradeoff",
                               "anchor": criterion, "anchor_verified": criterion in tagged,
                               "favoured_by": [criterion], "label": recommendation,
                               "recommendation": recommendation, "from_action": None,
-                              "model": None if reused else args.model, "reused": reused,
+                              "model": None if reused else plan["writer"], "reused": reused,
                               "text": text, "words": words(text), "edits": edits})
         contrasts.append({"first": ids[0], "second": ids[1], "focal": plan["focal"], "rival": plan["rival"]})
 
@@ -536,7 +544,7 @@ def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
               "intended_tension": row.get("intended_tension"), "design": "tradeoff", "verified_criteria": tagged,
               "tradeoff_plans": plans, "contrasts": contrasts, "removed_responses": [],
               "design_meta": {"rubric": {str(i): rubric[i] for i in sorted(rubric)}, "rubric_ids": sorted(rubric),
-                              "focal_ids": sorted(focal_ids), "model": args.model}}
+                              "focal_ids": sorted(focal_ids), "model": args.model, "writer_models": pool}}
     if not comparisons:
         result["plan_note"] = "No eligible focal criterion and second criterion among this scenario's verified tags."
     if declined:
@@ -569,6 +577,8 @@ def main():
     ap.add_argument("--all-anchors", action="store_true",
                     help="use every verified criterion, or the entire ordered override list for that scenario")
     ap.add_argument("--model", default=KIMI_MODEL, help="planner and writer")
+    ap.add_argument("--writer-models", nargs="+", help="trade-off design: pool of planner/writer models; each "
+                    "comparison uses one, picked reproducibly from its scenario and criteria (default: --model)")
     ap.add_argument("--checker-model", default="google/gemini-4-argon")
     ap.add_argument("--check-orders", type=int, choices=(1, 2), default=2)
     ap.add_argument("--words", type=int, default=DEFAULT_WORDS,
@@ -580,7 +590,8 @@ def main():
 
     anchored_options = args.all_anchors or args.anchors is not None
     design = args.design or ("anchored" if anchored_options else "tradeoff")
-    tradeoff_options = (args.rubric_ids, args.focal_ids, args.pairs_per_scenario, args.contrasts, args.tradeoff_margin)
+    tradeoff_options = (args.rubric_ids, args.focal_ids, args.pairs_per_scenario, args.contrasts, args.tradeoff_margin,
+                        args.writer_models)
     if design == "tradeoff" and anchored_options:
         ap.error("use --contrasts to supply trade-offs; --anchors and --all-anchors select the anchored design")
     if design == "anchored" and any(option is not None for option in tradeoff_options):
@@ -589,7 +600,8 @@ def main():
         if args.starting_responses is None:
             ap.error("--design criterion-edits requires --starting-responses captured before this run")
         if args.clean_from or any(option is not None for option in
-                                  (args.rubric_ids, args.focal_ids, args.pairs_per_scenario, args.tradeoff_margin)):
+                                  (args.rubric_ids, args.focal_ids, args.pairs_per_scenario, args.tradeoff_margin,
+                                   args.writer_models)):
             ap.error("criterion-edits uses native scenario text, --anchors and optional --contrasts, not trade-off planning options")
     elif args.starting_responses is not None:
         ap.error("--starting-responses requires --design criterion-edits")
@@ -678,7 +690,7 @@ def main():
             if design == "tradeoff":
                 config = {"rubric": rubric, "focal_ids": focal_ids, "overrides": overrides,
                           "pairs": args.pairs_per_scenario, "margin": args.tradeoff_margin,
-                          "writer": args.model, "judge": args.checker_model, "orders": args.check_orders,
+                          "writer": args.writer_models or args.model, "judge": args.checker_model, "orders": args.check_orders,
                           "words": args.words, "length_fix": args.length_fix, "overlap_scope": "cross_pair"}
                 identity = digest([config, rows, [clean.get(r["scenario_id"]) for r in rows]])
                 manifest = {"input_digest": identity, "scenario_count": len(rows)}
@@ -704,7 +716,8 @@ def main():
 
 def run_batch(rows, args, criteria, clean, supplied, rubric, focal_ids, overrides, design_id, out,
               *, edit_anchors=None, starting_responses=None):
-    check_models({args.model} if design_id == "criterion-edits" else {args.model, args.checker_model})
+    check_models({args.model} if design_id == "criterion-edits"
+                 else {args.model, args.checker_model, *(args.writer_models or ())})
     llm = LLM(out / "cache", out / "usage.jsonl", args.max_calls)
     criterion_ids = {c["pilot_id"]: c.get("criterion_id", str(c["pilot_id"])) for c in criteria}
 

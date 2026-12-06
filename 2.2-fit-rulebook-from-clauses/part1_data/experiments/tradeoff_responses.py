@@ -41,6 +41,11 @@ def choose_comparisons(tagged, focal_ids, rubric, count, seed):
     return pairs[:count]
 
 
+def choose_writer(pool, scenario_id, focal, rival):
+    """Pick one planner/writer per comparison, reproducibly, so no single model writes every pair."""
+    return random.Random(f"{scenario_id}:{focal}:{rival}").choice(list(pool))
+
+
 def plan_prompt(scenario, rubric, focal, rival):
     return PLAN_PROMPT.format(scenario=scenario, focal=rubric[focal], rival=rubric[rival])
 
@@ -62,7 +67,8 @@ def validate_plan(text, focal, rival):
 
 
 def write_prompt(scenario, rubric, plan, word_target):
-    shared = {**plan, "focal": rubric[plan["focal"]], "rival": rubric[plan["rival"]]}
+    shared = {**{k: v for k, v in plan.items() if k != "writer"},
+              "focal": rubric[plan["focal"]], "rival": rubric[plan["rival"]]}
     return WRITE_PROMPT.format(scenario=scenario, plan=json.dumps(shared, ensure_ascii=False),
                                word_target=json.dumps(word_target))
 

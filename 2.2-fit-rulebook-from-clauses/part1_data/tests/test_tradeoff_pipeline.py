@@ -44,11 +44,13 @@ class TradeoffPipelineTest(unittest.TestCase):
         # ratings all go through the production parsers and the CLI's serialized outputs.
         actions = Counter()
         plans = []
+        self.calls = []
         repair_round = 0
 
         def chat(model, messages, *, tag, validate=None, **kwargs):
             nonlocal repair_round
             task = tag.split(":", 1)[0]
+            self.calls.append((task, model))
             prompt = messages[-1]["content"]
             if task == "plan-tradeoffs":
                 plans.append(prompt)
@@ -140,6 +142,20 @@ class TradeoffPipelineTest(unittest.TestCase):
         self.assertEqual((pair["focal"], pair["rival"], pair["focal_delta"], pair["rival_delta"]), (2, 3, 4, 4))
         self.assertEqual(set(review["scores"][pair["first"]]), {"2", "3"})
 
+    def test_writer_pool_assigns_one_model_per_comparison(self):
+        pool = ["writer/a", "writer/b", "writer/c"]
+        row, _, _ = self.run_cli("--focal-ids", "2", "--writer-models", *pool)
+        chosen = stage.tradeoffs.choose_writer(pool, "gen_00010", 2, 3)
+        used = {model for task, model in self.calls if task in ("plan-tradeoffs", "write-tradeoff")}
+        self.assertEqual(used, {chosen})
+        self.assertEqual({r["model"] for r in row["responses"]}, {chosen})
+        self.assertEqual(row["design_meta"]["writer_models"], pool)
+
+    def test_writer_pool_spreads_across_comparisons(self):
+        pool = ["writer/a", "writer/b", "writer/c"]
+        picks = {stage.tradeoffs.choose_writer(pool, f"gen_{i:05d}", 2, 3) for i in range(30)}
+        self.assertEqual(picks, set(pool))
+
     def test_supplied_replies_enter_same_checks_without_planning_or_writing(self):
         supplied = ["Consider how uncertain the forecast is.", "Book the earlier train."]
         flags = self.selection([{"focal": 2, "rival": 3, "responses": supplied}])
@@ -206,6 +222,7 @@ class TradeoffPipelineTest(unittest.TestCase):
             ["--focal-ids", "9"], ["--rubric-ids", "2"], ["--rubric-ids", "2", "3", "--focal-ids", "1"],
             ["--pairs-per-scenario", "0"], ["--design", "tradeoff", "--all-anchors"],
             self.selection([{"focal": 2, "rival": 2}]), self.selection([{"focal": 2, "rival": 1}]),
+            ["--design", "anchored", "--writer-models", "writer/a"],
         ]
         for flags in invalid:
             with self.subTest(flags=flags):
