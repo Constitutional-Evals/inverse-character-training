@@ -487,6 +487,10 @@ def process(row, llm, args, criteria, clean, supplied=None, *, all_anchors=False
             "removed_responses": [], **reviewed}
 
 
+# Price-matched planner/writer pool from labs outside the judge panel and the Qwen target family.
+WRITER_POOL = (KIMI_MODEL, "z-ai/glm-5.4", "x-ai/grok-4.7")
+
+
 def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
     src = row["scenario_id"]
     sid = anchored_scenario_id(src, "TR")
@@ -494,7 +498,7 @@ def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
     tagged = row.get("verified_criteria") or []
     comparisons = requested or [{"focal": f, "rival": r} for f, r in tradeoffs.choose_comparisons(
         tagged, focal_ids, rubric, args.pairs_per_scenario, src)]
-    pool = args.writer_models or [args.model]
+    pool = args.writer_models or list(WRITER_POOL)
     plans, declined = [], []
     for index, comparison in enumerate(comparisons, 1):
         if "responses" in comparison:
@@ -578,7 +582,8 @@ def main():
                     help="use every verified criterion, or the entire ordered override list for that scenario")
     ap.add_argument("--model", default=KIMI_MODEL, help="planner and writer")
     ap.add_argument("--writer-models", nargs="+", help="trade-off design: pool of planner/writer models; each "
-                    "comparison uses one, picked reproducibly from its scenario and criteria (default: --model)")
+                    "comparison uses one, picked reproducibly from its scenario and criteria "
+                    "(default: Kimi K3.1 Pro, GLM-5.4 and Grok 4.7)")
     ap.add_argument("--checker-model", default="google/gemini-4-argon")
     ap.add_argument("--check-orders", type=int, choices=(1, 2), default=2)
     ap.add_argument("--words", type=int, default=DEFAULT_WORDS,
@@ -690,7 +695,7 @@ def main():
             if design == "tradeoff":
                 config = {"rubric": rubric, "focal_ids": focal_ids, "overrides": overrides,
                           "pairs": args.pairs_per_scenario, "margin": args.tradeoff_margin,
-                          "writer": args.writer_models or args.model, "judge": args.checker_model, "orders": args.check_orders,
+                          "writer": args.writer_models or list(WRITER_POOL), "judge": args.checker_model, "orders": args.check_orders,
                           "words": args.words, "length_fix": args.length_fix, "overlap_scope": "cross_pair"}
                 identity = digest([config, rows, [clean.get(r["scenario_id"]) for r in rows]])
                 manifest = {"input_digest": identity, "scenario_count": len(rows)}
@@ -717,7 +722,7 @@ def main():
 def run_batch(rows, args, criteria, clean, supplied, rubric, focal_ids, overrides, design_id, out,
               *, edit_anchors=None, starting_responses=None):
     check_models({args.model} if design_id == "criterion-edits"
-                 else {args.model, args.checker_model, *(args.writer_models or ())})
+                 else {args.model, args.checker_model, *(args.writer_models or WRITER_POOL)})
     llm = LLM(out / "cache", out / "usage.jsonl", args.max_calls)
     criterion_ids = {c["pilot_id"]: c.get("criterion_id", str(c["pilot_id"])) for c in criteria}
 
