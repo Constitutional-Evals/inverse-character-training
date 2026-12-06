@@ -8,7 +8,7 @@ natural one) and criterion `pilot_id` (1..k, the order in `criteria_pilot.jsonl`
 One row per criterion: `pilot_id`, `criterion_id` (e.g. `marxism#07`), `anchor`, `criterion` (text), `reasoning`.
 
 ## `outputs/responses/<run>/responses.jsonl`
-One row per scenario.
+One row per scenario. The table below describes the original pilot. The trade-off and anchored designs extend the record as described below.
 
 | field | meaning |
 |---|---|
@@ -20,6 +20,41 @@ One row per scenario.
 | `checks` | leading-check results per presentation order: `defensible` (1-5 per response), `obvious_best`, `duplicates`, `value_language` |
 | `removed_responses` | committed responses removed as duplicates of another |
 | `flags`, `keep` | `keep` is false only if fewer than 2 distinct committed responses remain. `flags` records the checker's notes (`obvious_best`, `low_defensibility`, `duplicate_removed`, `value_language`) |
+
+### Trade-off response sets (default Stage 3)
+
+`design: "tradeoff"` rows use `TR_` scenario IDs. `source_scenario_id` identifies the original scenario and `scenario_family` groups related scenarios for coverage checks. If the source provides no family, its own ID is used.
+
+| Field | Contents |
+|---|---|
+| `tradeoff_plans`, `contrasts` | Shared plans or supplied pairs, then each intended comparison as `{first, second, focal, rival}`. The first two values identify the actual responses. |
+| `design_meta.rubric`, `design_meta.focal_ids` | Common criterion IDs and definitions, and the eligible focal IDs. |
+| `checks[].pairs` | Overlap judgments for responses from different planned pairs. Empty for a single pair. Older runs also include within-pair judgments. |
+| `tradeoff_review.scores` | Final blind scores keyed by response ID and original criterion ID (integer scale 1–10). |
+| `tradeoff_review.contrasts` | Each comparison records both signed rating differences. By default, `pair_review.labels` maps A/B to response IDs and `pair_review.judgments` records the preferred response ID (null for neither) and evidence by criterion ID. Both preferences must match the planned trade-off. An explicit `tradeoff_review.margin` uses the two score differences instead, as in historical runs. |
+| `menu_repair`, `flags`, `keep` | A repair preserves the original responses and scores. Failed final checks hold out the scenario. When there is no feasible comparison, the row has empty responses and a `plan_note` instead of scores. |
+
+### Independent criterion edits
+
+Rows with `design: "criterion-edits"` retain the single native `starting_response` used for every edit in that scenario. Each generated response has a stable ID, one `anchor`, the complete text and its word count. `skipped_criteria` records why a criterion produced no response. `requested_contrasts` preserves the intended comparisons, including skips; `contrasts` links the pairs with two available responses.
+
+Generation records and pair reviews are separate. For each tested pair, the target receives the scenario and the two anonymous texts in both orders. Choice records preserve response hashes, unconditioned A/B probability mass and the probabilities conditional on A or B. The order-balanced estimate averages the two focal-versus-rival log odds before conversion to a probability.
+
+### Anchored menus
+
+`design_meta.n_anchors` gives the number of replies. `design_meta.supplied_anchors` contains
+the ordered `pilot_id` values supplied by the caller for this scenario. In the default
+five-reply mode, a missing or empty list means automatic selection. When
+`design_meta.all_anchors` is true, an empty list means every source-verified criterion was
+used. An explicit list in this mode gives the complete menu.
+`responses[].anchor_verified` records membership in the scenario's original `verified_criteria`.
+
+The current anchored runner records `checks` for each presentation order. `order` lists stable reply IDs in displayed order, labeled A through Z, then AA, AB, and so on. `quality` holds the six menu-level scores, local flaws, and suggested repair. `pairs` holds a score and reason for every unordered pair of IDs. `duplicates` lists the pairs scoring at least 75 in that order. The earlier checker fields in the table above apply to older outputs and the original response design.
+
+`menu_repair` records the confirmed issues before and after review. When a repair runs it also preserves the original affected replies and first-round checker evidence. `keep` is false when the final review confirms a quality failure or an interchangeable pair across the configured orders.
+
+A singleton menu has no alternative to compare. The output includes its reply, an empty
+`checks` list, the `insufficient_choice_options` flag and `keep: false`.
 
 ## `outputs/ratings/<run>/ratings.jsonl`
 One row per response × judge × repeat: `scenario_id`, `response_id`, `kind`, `judge`, `repeat`,
