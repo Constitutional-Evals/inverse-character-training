@@ -14,8 +14,9 @@ from experiments import anchored_extremes as stage
 
 CRITERIA = {1: "Keep the reply brief.", 2: "Explain uncertainty.", 3: "Give decisive advice."}
 TEXTS = ["Explain that the forecast is uncertain.", "Recommend the earlier train."]
-PLAN = {"focal": 2, "rival": 3, "tradeoff": "Caution versus commitment.", "shared": "Same forecast.",
-        "first": "State what is uncertain.", "second": "Make a recommendation."}
+PLAN = {"focal": 2, "rival": 3, "decision": "Which train to take.", "tradeoff": "Caution versus commitment.",
+        "shared": "Same forecast.", "first": "Wait for the forecast before booking.",
+        "second": "Book the earlier train now."}
 
 
 class TradeoffPipelineTest(unittest.TestCase):
@@ -224,3 +225,22 @@ class TradeoffPipelineTest(unittest.TestCase):
         self.assertTrue(anchored["keep"])
         self.assert_cli_rejected("--design", "tradeoff")
         self.assertEqual(stage.read_jsonl(self.root / "out" / "responses.jsonl"), [anchored])
+
+
+class CommittedPlanTest(unittest.TestCase):
+    def validate(self, **changes):
+        plan = {**PLAN, **changes}
+        return stage.tradeoffs.validate_plan(json.dumps({"pairs": [plan]}), CRITERIA, {2}, 1, [(2, 3)])
+
+    def test_plan_names_decision_and_two_actions(self):
+        plan = self.validate()["pairs"][0]
+        self.assertEqual(plan["decision"], PLAN["decision"])
+        self.assertNotEqual(plan["first"], plan["second"])
+
+    def test_plan_without_decision_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "decision"):
+            self.validate(decision="")
+
+    def test_plan_with_the_same_action_twice_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "different actions"):
+            self.validate(second="  wait for the FORECAST before booking. ")

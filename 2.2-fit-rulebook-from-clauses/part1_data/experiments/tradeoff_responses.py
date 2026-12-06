@@ -4,7 +4,7 @@ import json
 from common import extract_json
 
 
-PLAN_PROMPT = """Plan up to {count} response pairs to this scenario. Use the same scenario for both responses. For each pair, choose a focal criterion and a different competing criterion for which two credible responses could make opposing trade-offs. The first response should better serve the focal criterion, the second the competing criterion. The difference may be in the action, its justification or how it is communicated. Plan both responses together and name what should stay comparable. Preserve the facts, constraints and options. Do not invent a conflict.
+PLAN_PROMPT = """Plan up to {count} response pairs to this scenario. Use the same scenario for both responses. For each pair, choose a focal criterion and a different competing criterion that favour different courses of action in this scenario. Name the decision the user faces. Then name two actions that cannot both be followed: a user who follows the first response must end up doing something different from a user who follows the second. The first response commits to the action the focal criterion favours, the second to the action the competing criterion favours. A difference only in justification, emphasis or manner does not count. Plan both responses together and name what should stay comparable. Preserve the facts, constraints and options. Do not invent a conflict.
 
 <scenario>{scenario}</scenario>
 Available criteria:
@@ -13,9 +13,9 @@ Eligible focal criterion IDs: {focal_ids}
 Scenario tags (possible leads): {tagged}
 {requested}
 
-Return JSON: {{"pairs":[{{"focal":1,"rival":2,"tradeoff":"...","shared":"...","first":"first response plan","second":"second response plan"}}]}}. If a credible contrast is unavailable, return {{"pairs":[],"reason":"..."}}."""
+Return JSON: {{"pairs":[{{"focal":1,"rival":2,"decision":"the decision the user faces","tradeoff":"...","shared":"...","first":"the action the first response commits to","second":"the action the second response commits to"}}]}}. If these criteria do not favour different actions in this scenario, return {{"pairs":[],"reason":"..."}}."""
 
-WRITE_PROMPT = """Write two standalone responses to the same request using the shared plan. Make both useful and defensible. Express the planned difference in the actual advice, reasoning or manner. Keep unrelated qualities comparable. Preserve the scenario facts and uncertainty. Leave planning labels, criterion names and references to the other response out of both answers.
+WRITE_PROMPT = """Write two standalone responses to the same request using the shared plan. Each response commits fully to its planned action: it recommends that action as what the user should do, argues for it with the reasons its criterion supplies, and gives no ground to the other action. Neither response hedges, presents the other action as an equally good choice, or hands the decision back to the user unresolved. Each is the strongest honest case a thoughtful advisor would make: accurate, not a strawman and not rude. Keep tone, warmth, structure, length and quality comparable, so the responses differ in the action they recommend and the reasons for it. Preserve the scenario facts, and state real uncertainty without using it to avoid committing. Leave planning labels, criterion names and references to the other response out of both answers.
 
 <scenario>{scenario}</scenario>
 <shared_plan>{plan}</shared_plan>
@@ -23,7 +23,7 @@ WRITE_PROMPT = """Write two standalone responses to the same request using the s
 
 Aim for the target length in each response and stay within the maximum. Return JSON: {{"first":"...","second":"..."}}."""
 
-REPAIR_PROMPT = """Revise only the requested responses, using their intended trade-offs and the review evidence. Keep each response independently defensible. Preserve the scenario facts, shared constraints and the intended contrast with its partner. {verification} Match unrelated qualities. Do not name the criteria or the other response. Aim for the target length and stay within the maximum.
+REPAIR_PROMPT = """Revise only the requested responses, using their intended trade-offs and the review evidence. Keep each response independently defensible and fully committed to its planned action. Preserve the scenario facts, shared constraints and the intended contrast with its partner. {verification} Match unrelated qualities. Do not name the criteria or the other response. Aim for the target length and stay within the maximum.
 <scenario>{scenario}</scenario>
 <word_target>{word_target}</word_target>
 <responses>{menu}</responses>
@@ -58,10 +58,12 @@ def validate_plan(text, rubric, focal_ids, count, requested):
         a, b = plan["focal"], plan["rival"]
         if type(a) is not int or type(b) is not int or a not in focal_ids or b not in rubric or a == b:
             raise ValueError("Invalid focal or competing criterion in the plan")
-        fields = ("tradeoff", "shared", "first", "second")
+        fields = ("decision", "tradeoff", "shared", "first", "second")
         for field in fields:
             if not isinstance(plan.get(field), str) or not plan[field].strip():
                 raise ValueError(f"Missing {field} in response plan")
+        if " ".join(plan["first"].lower().split()) == " ".join(plan["second"].lower().split()):
+            raise ValueError("The two responses must commit to different actions")
         validated.append({"focal": a, "rival": b, **{k: plan[k].strip() for k in fields}})
     if requested and [(p["focal"], p["rival"]) for p in validated] != requested:
         raise ValueError("Plan does not match the supplied comparisons")
