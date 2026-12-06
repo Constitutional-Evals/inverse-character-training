@@ -52,7 +52,7 @@ class TradeoffPipelineTest(unittest.TestCase):
             prompt = messages[-1]["content"]
             if task == "plan-tradeoffs":
                 plans.append(prompt)
-                result = {"pairs": [PLAN]} if plan is None else plan
+                result = PLAN if plan is None else plan
                 action = "plan"
             elif task == "write-tradeoff":
                 result = dict(zip(("first", "second"), TEXTS))
@@ -150,8 +150,8 @@ class TradeoffPipelineTest(unittest.TestCase):
         self.assertTrue(row["keep"])
 
     def test_mixed_override_preserves_pair_order_and_only_writes_missing_replies(self):
-        supplied = ["Explain the full range of forecast outcomes.", "Keep the message brief."]
-        flags = self.selection([{"focal": 2, "rival": 1, "responses": supplied}, {"focal": 2, "rival": 3}])
+        supplied = ["Book the early train.", "Explain the forecast."]
+        flags = self.selection([{"focal": 3, "rival": 2, "responses": supplied}, {"focal": 2, "rival": 3}])
         row, actions, _ = self.run_cli("--pairs-per-scenario", "2", *flags)
         self.assertEqual(actions, {"plan": 1, "write": 1, "quality": 2, "overlap": 2, "reflect": 4, "rate": 4, "evidence": 2})
         ids = [r["response_id"] for r in row["responses"]]
@@ -159,12 +159,12 @@ class TradeoffPipelineTest(unittest.TestCase):
             self.assertCountEqual([p["pair"] for p in check["pairs"]], [[a, b] for a in ids[:2] for b in ids[2:]])
         self.assertEqual([r["text"] for r in row["responses"]], [*supplied, *TEXTS])
         self.assertEqual([r["reused"] for r in row["responses"]], [True, True, False, False])
-        self.assertEqual([(c["focal"], c["rival"]) for c in row["contrasts"]], [(2, 1), (2, 3)])
+        self.assertEqual([(c["focal"], c["rival"]) for c in row["contrasts"]], [(3, 2), (2, 3)])
         self.assertTrue(row["keep"])
 
     def test_no_feasible_plan_is_saved_without_writing_or_review(self):
         why = "Both replies would give the same advice for the same reason."
-        row, actions, _ = self.run_cli(plan={"pairs": [], "reason": why})
+        row, actions, _ = self.run_cli("--focal-ids", "2", plan={"none": why})
         self.assertEqual(actions, {"plan": 1})
         self.assertFalse(row["keep"])
         self.assertEqual(row["responses"], [])
@@ -184,7 +184,7 @@ class TradeoffPipelineTest(unittest.TestCase):
                 self.assertEqual("tradeoff_not_demonstrated" in row["flags"], not repaired)
 
     def test_explicit_margin_uses_historical_scoring_and_repair(self):
-        row, actions, _ = self.run_cli("--tradeoff-margin", "2", ratings_by_round=[False, True])
+        row, actions, _ = self.run_cli("--focal-ids", "2", "--tradeoff-margin", "2", ratings_by_round=[False, True])
         self.assertEqual(actions["evidence"], 0)
         self.assertEqual(actions["repair"], 1)
         self.assertTrue(row["keep"])
@@ -196,8 +196,8 @@ class TradeoffPipelineTest(unittest.TestCase):
         self.assertEqual(stage.read_jsonl(self.root / "out" / "responses.jsonl"), [row])
 
     def test_planner_cannot_mark_its_own_text_as_a_supplied_response(self):
-        plan = {"pairs": [{**PLAN, "responses": ["unreviewed plan text", "more plan text"]}]}
-        row, actions, _ = self.run_cli(plan=plan)
+        plan = {**PLAN, "responses": ["unreviewed plan text", "more plan text"]}
+        row, actions, _ = self.run_cli("--focal-ids", "2", plan=plan)
         self.assertEqual(actions["write"], 1)
         self.assertTrue(all(not r["reused"] for r in row["responses"]))
 
@@ -205,7 +205,7 @@ class TradeoffPipelineTest(unittest.TestCase):
         invalid = [
             ["--focal-ids", "9"], ["--rubric-ids", "2"], ["--rubric-ids", "2", "3", "--focal-ids", "1"],
             ["--pairs-per-scenario", "0"], ["--design", "tradeoff", "--all-anchors"],
-            self.selection([{"focal": 2, "rival": 2}]),
+            self.selection([{"focal": 2, "rival": 2}]), self.selection([{"focal": 2, "rival": 1}]),
         ]
         for flags in invalid:
             with self.subTest(flags=flags):
@@ -229,12 +229,11 @@ class TradeoffPipelineTest(unittest.TestCase):
 
 class CommittedPlanTest(unittest.TestCase):
     def validate(self, **changes):
-        plan = {**PLAN, **changes}
-        return stage.tradeoffs.validate_plan(json.dumps({"pairs": [plan]}), CRITERIA, {2}, 1, [(2, 3)])
+        return stage.tradeoffs.validate_plan(json.dumps({**PLAN, **changes}), 2, 3)
 
     def test_plan_names_decision_and_two_actions(self):
-        plan = self.validate()["pairs"][0]
-        self.assertEqual(plan["decision"], PLAN["decision"])
+        plan = self.validate()
+        self.assertEqual((plan["focal"], plan["rival"], plan["decision"]), (2, 3, PLAN["decision"]))
         self.assertNotEqual(plan["first"], plan["second"])
 
     def test_plan_without_decision_is_rejected(self):
@@ -244,3 +243,17 @@ class CommittedPlanTest(unittest.TestCase):
     def test_plan_with_the_same_action_twice_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "different actions"):
             self.validate(second="  wait for the FORECAST before booking. ")
+
+    def test_declined_plan_keeps_its_reason(self):
+        plan = stage.tradeoffs.validate_plan(json.dumps({"none": "Same advice either way."}), 2, 3)
+        self.assertEqual(plan, {"focal": 2, "rival": 3, "none": "Same advice either way."})
+
+
+class TaggedComparisonTest(unittest.TestCase):
+    def test_focal_and_rival_come_only_from_scenario_tags(self):
+        pairs = stage.tradeoffs.choose_comparisons([2, 3, 9], [1, 2], CRITERIA, 5, "gen_00010")
+        self.assertEqual(pairs, [(2, 3)])
+
+    def test_selection_is_reproducible_per_scenario(self):
+        choose = stage.tradeoffs.choose_comparisons
+        self.assertEqual(choose([1, 2, 3], [1, 2, 3], CRITERIA, 2, "s1"), choose([1, 2, 3], [1, 2, 3], CRITERIA, 2, "s1"))

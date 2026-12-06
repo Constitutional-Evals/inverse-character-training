@@ -76,9 +76,9 @@ benchmark, target, or criterion pool, or when switching between import and gener
 python experiments/anchored_extremes.py --source smoke --out-name smoke-tradeoff
 ```
 
-For each neutral scenario, Kimi plans up to one pair by default and writes both responses from the same plan. Each response targets 120 words with a 144-word maximum by default. Override the target with `--words`. The first should better serve the focal criterion, the second its competitor. Either the action, reasons, or manner can differ. If the scenario cannot support a credible comparison, the planner can return none. The scenario and reason are recorded and held out.
+Comparisons come from each scenario's verified tags: the focal criterion is a tagged criterion from `--focal-ids`, and the rival is another tagged criterion. One pair is chosen per scenario by default, reproducibly from the scenario ID. Kimi plans each pair in its own call and writes both responses from that plan. Each response targets 120 words with a 144-word maximum by default. Override the target with `--words`. The two responses recommend different sensible actions, the first favoured by the focal criterion and the second by the rival; a difference only in reasons or manner does not count. If the two criteria do not favour different sensible actions, the planner returns none. The comparison and reason are recorded and held out.
 
-Use `--rubric-ids 1 2 3` to specify the common scoring rubric from `--criteria` (default: the full file), and `--focal-ids 1` to restrict eligible focal criteria. Scenario tags suggest possibilities. `--pairs-per-scenario N` permits additional comparisons. To supply exact comparisons, use `--contrasts file.json`:
+Use `--rubric-ids 1 2 3` to specify the common scoring rubric from `--criteria` (default: the full file), and `--focal-ids 1` to restrict eligible focal criteria. `--pairs-per-scenario N` permits additional tagged comparisons. To supply exact comparisons, use `--contrasts file.json`; both criteria must be verified tags of that scenario:
 
 ```json
 {"A040": [{"focal": 1, "rival": 2}], "A018": [{"focal": 1, "rival": 3, "responses": ["Existing first response.", "Existing second response."]}]}

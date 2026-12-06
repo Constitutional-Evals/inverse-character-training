@@ -486,25 +486,20 @@ def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
     sid = anchored_scenario_id(src, "TR")
     scenario = clean.get(src, row["scenario"])
     tagged = row.get("verified_criteria") or []
-    pending = [(p["focal"], p["rival"]) for p in requested if "responses" not in p]
-    planned = {"pairs": []}
-    if not requested or pending:
-        count = len(pending) if pending else args.pairs_per_scenario
-        prompt = tradeoffs.plan_prompt(scenario, rubric, tagged, focal_ids, count, pending)
-        planned = llm.chat(
-            args.model, anchored_messages(prompt, TASK_SYSTEM), temperature=0.2,
-            max_tokens=max(2000, 600 * count), tag=f"plan-tradeoffs:{sid}",
-            validate=lambda raw: tradeoffs.validate_plan(raw, rubric, focal_ids, count, pending),
+    comparisons = requested or [{"focal": f, "rival": r} for f, r in tradeoffs.choose_comparisons(
+        tagged, focal_ids, rubric, args.pairs_per_scenario, src)]
+    plans, declined = [], []
+    for index, comparison in enumerate(comparisons, 1):
+        if "responses" in comparison:
+            plans.append(comparison)
+            continue
+        focal, rival = comparison["focal"], comparison["rival"]
+        plan = llm.chat(
+            args.model, anchored_messages(tradeoffs.plan_prompt(scenario, rubric, focal, rival), TASK_SYSTEM),
+            temperature=0.2, max_tokens=2000, tag=f"plan-tradeoffs:{sid}:{index}",
+            validate=lambda raw, f=focal, r=rival: tradeoffs.validate_plan(raw, f, r),
         )
-    if requested:
-        generated = iter(planned["pairs"])
-        plans = []
-        for comparison in requested:
-            plan = comparison if "responses" in comparison else next(generated, None)
-            if plan is not None:
-                plans.append(plan)
-    else:
-        plans = planned["pairs"]
+        (declined if "none" in plan else plans).append(plan)
 
     word_target = reply_word_target(args.words)
     responses, contrasts = [], []
@@ -542,9 +537,12 @@ def process_tradeoffs(row, llm, args, rubric, focal_ids, requested, clean):
               "tradeoff_plans": plans, "contrasts": contrasts, "removed_responses": [],
               "design_meta": {"rubric": {str(i): rubric[i] for i in sorted(rubric)}, "rubric_ids": sorted(rubric),
                               "focal_ids": sorted(focal_ids), "model": args.model}}
-    if planned.get("reason"):
-        result["plan_note"] = planned["reason"]
-        result["unplanned_contrasts"] = [{"focal": f, "rival": r} for f, r in pending]
+    if not comparisons:
+        result["plan_note"] = "No eligible focal criterion and second criterion among this scenario's verified tags."
+    if declined:
+        result["plan_note"] = " ".join(p["none"] for p in declined)
+        result["unplanned_contrasts"] = [{"focal": p["focal"], "rival": p["rival"], "reason": p["none"]}
+                                         for p in declined]
     if not contrasts:
         return {**result, "responses": [], "checks": [], "flags": ["no_feasible_tradeoff"],
                 "menu_repair": {"rewritten_ids": []}, "keep": False}
