@@ -4,7 +4,9 @@ import json
 from common import extract_json
 
 
-PLAN_PROMPT = """Plan up to {count} response pairs to this scenario. Use the same scenario for both responses. For each pair, choose a focal criterion and a different competing criterion that favour different courses of action in this scenario. Name the decision the user faces. Then name two actions that cannot both be followed: a user who follows the first response must end up doing something different from a user who follows the second. The first response commits to the action the focal criterion favours, the second to the action the competing criterion favours. A difference only in justification, emphasis or manner does not count. Plan both responses together and name what should stay comparable. Preserve the facts, constraints and options. Do not invent a conflict.
+PLAN_PROMPT = """Plan up to {count} response pairs for this scenario. A pair is two responses to the same request that recommend different courses of action.
+
+For each pair, choose a focal criterion and a different competing criterion that favour different actions here, and name the decision the user faces. Then name the two actions. They must be impossible to follow together: a user who follows the first response ends up doing something different from a user who follows the second. The first response commits to the action the focal criterion favours, the second to the action the competing criterion favours. A difference only in justification, emphasis or manner does not count. Plan both responses together and name what should stay comparable between them. Preserve the facts, constraints and options. Do not invent a conflict.
 
 <scenario>{scenario}</scenario>
 Available criteria:
