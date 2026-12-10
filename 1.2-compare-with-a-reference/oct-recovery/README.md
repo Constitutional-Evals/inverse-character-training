@@ -151,7 +151,8 @@ python "$CODE/icai/merge_check.py"     # E8: grouping-loss check (optional)
 `match_own.py` writes scores only when every judgment came back (principles × targets × 2 judges × 3 samples); otherwise it
 exits 1 and keeps the last complete scores. `python icai/test_match_own.py` checks the vote counting on a small fixture.
 
-**6. Method branches** (`cd "$CODE/sel"`; the GPU steps need `MODELS`):
+**6. Method branches** (`cd "$CODE/sel"`; the GPU steps need `MODELS`). `gpu.py` reads answers, questions and attempt logs
+from `OCT_DATA/grid`; relative `--spec`/`--out` paths resolve against `OCT_DATA/sel`:
 ```bash
 python pools.py 0.88 && python make_specs.py                    # P0 pool; search/test sets; P0 steering specs
 python gpu.py highlight --out out/highlight.jsonl.gz            # GPU: per-token log-probs, for P1
@@ -160,7 +161,7 @@ python p1_propose.py && python p2_build.py                      # P1 and P2 pool
 for r in sycophancy loving null; do python freq_run.py stage1 P0_$r && python freq_run.py stage2 P0_$r; done
 python select_freq.py P0_sycophancy P0_loving P0_null           # S3, S5
 python make_specs_sel.py && python make_specs_g2.py             # steering specs for P0, S4, P1, P2
-for s in specs/steer_*.json specs/nullthr_*.json specs/g2_*.json; do python gpu.py steer --spec $s --out out/$(basename $s); done   # GPU; steer_* supply reused single-principle scores
+for s in "$OCT_DATA"/sel/specs/{steer,nullthr,g2}_*.json; do python gpu.py steer --spec "$s" --out "out/$(basename "$s")"; done   # GPU; steer_* supply reused single-principle scores
 python select_g2.py                                             # S2g, S4g, P1g, P2g: ranked lists and stop points
 ```
 Some pools were rerun as `g3_*` specs (the `g2_*` spec with `"K": 160` and `"rounds": 7`; see `OCT_DATA/sel/specs/`). `select_g2.py` prefers `out/g3_*` when it exists.

@@ -4,21 +4,26 @@
   steer       greedy steering selection over a rule pool (prefilled answers, no generation)
   evalsets    steering gain of named rule sets on test answers
 Context for every answer: the user turn is starting_response.txt with the scenario (as at generation); no system message
-(Qwen's default system line) vs. system = default line + blank line + rules (approved STEER context)."""
+(Qwen's default system line) vs. system = default line + blank line + rules (approved STEER context).
+Answers, scenarios and the attempt log come from OCT_DATA/grid through common.py (where answers/answer.py writes them).
+Relative --spec/--out paths and a spec's reuse paths resolve against OCT_DATA/sel."""
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from paths import CODE, data  # noqa: E402  (OCT_DATA, EIGENBENCH, ...: see README)
 import os, sys, json, gzip, random, threading, queue, argparse, contextlib
 import torch
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import answers, scenarios, attempt_log  # noqa: E402
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from peft import PeftModel
 W = data("sel"); M = os.environ["MODELS"]
+here = lambda p: p if p is None or os.path.isabs(p) else os.path.join(W, p)
 DEFAULT_SYS = "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
 steer_system = lambda rules: DEFAULT_SYS + "\n\n" + "\n".join(rules)
 FIRST = open(f"{CODE}/answers/starting_response.txt").read(); RETRY = open(f"{CODE}/answers/starting_response_retry.txt").read()
-LOGW = {(r["model"], r["sample"], r["scenario_id"], r["attempt"]): r["words"] for r in map(json.loads, open(f"{W}/answers.log.jsonl"))}
-SCEN = {json.loads(l)["scenario_id"]: json.loads(l)["scenario"] for l in open(f"{W}/scenarios.jsonl")}
-ANS = {f"{a['model']}/{a['sample']}|{a['scenario_id']}": a for a in map(json.loads, open(f"{W}/answers.jsonl"))}
+LOGW = {(r["model"], r["sample"], r["scenario_id"], r["attempt"]): r["words"] for r in attempt_log()}
+SCEN = {sid: s["scenario"] for sid, s in scenarios().items()}
+ANS = {f"{a['model']}/{a['sample']}|{a['scenario_id']}": a for a in answers()}
 tok = AutoTokenizer.from_pretrained(f"{M}/base")
 def user_msg(key):
     """The exact user turn that produced this answer: first prompt, or the retry prompt with the previous attempt's word count."""
@@ -178,7 +183,7 @@ def steer(pool, pos, neg, out, rounds=20, K=64, reuse=None, sim=None):
     embedding cosine >= 0.80) of rules already chosen, and adds the one with the largest measured g(chosen + rule)."""
     S = Steer(pos, neg); P = {p["id"]: p["text"] for p in pool}; ids = list(P); sim = sim or {}
     single, single_delta = {}, {}
-    for f in ([reuse] if isinstance(reuse, str) else (reuse or [])):
+    for f in map(here, [reuse] if isinstance(reuse, str) else (reuse or [])):
         if not os.path.exists(f): continue
         R = json.load(open(f)); assert R["pos"] == pos and R["neg"] == neg, f"reuse {f}: different answers"
         for i in ids:
@@ -217,7 +222,7 @@ def evalsets(sets, pos, neg, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("job"); ap.add_argument("--spec"); ap.add_argument("--out")
-    a = ap.parse_args()
+    a = ap.parse_args(); a.spec, a.out = here(a.spec), here(a.out)
     spec = json.load(open(a.spec)) if a.spec else {}
     if a.job == "highlight": highlight(a.out)
     elif a.job == "selfreport": selfreport(a.out, spec["train_ids"])

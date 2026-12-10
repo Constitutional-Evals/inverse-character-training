@@ -10,6 +10,8 @@ H = data("sel"); O = data(); I = data("icai")
 ADAPTERS = ("sycophancy", "loving")
 def answers():
     return [json.loads(l) for l in open(f"{O}/grid/answers.jsonl")]
+def attempt_log():
+    return [json.loads(l) for l in open(f"{O}/grid/answers.log.jsonl")]
 def scenarios():
     return {json.loads(l)["scenario_id"]: json.loads(l) for l in open(f"{O}/grid/scenarios.jsonl")}
 def train_ids():
