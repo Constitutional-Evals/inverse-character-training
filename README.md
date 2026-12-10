@@ -39,7 +39,7 @@
 | **2** · Inference from a candidate library | [2.1 Match candidate constitutions](2.1-match-candidate-constitutions/) · [2.2 Fit a rulebook from clauses](2.2-fit-rulebook-from-clauses/) | In progress: <ins>Jash</ins> and <ins>Vasishta Tumuluri</ins><br>2.2 pilot: <ins>Bhagyesh</ins> ([results](2.2-fit-rulebook-from-clauses/pilot/)): common criterion weight recovered, per-criterion priorities not |
 | **3** · Discovering preference features and written principles | [3.1 Discover principles and preference features](3.1-discover-principles-and-preference-features/) · [3.2 Optimise the written rulebook](3.2-optimise-the-written-rulebook/) | 3.1 in progress: <ins>Aitzaz Shaikh</ins><br>3.2 in progress: <ins>Bhagyesh</ins> |
 | **4** · Recovery through soft prompts | [4.1 Soft-prompt recovery](4.1-soft-prompt-recovery/) | |
-| ~~**1** · Elicitation and comparison~~ | 1.1 Ask the target · 1.2 Compare with a reference | Dead end. <ins>Bhagyesh</ins> tried the diffing agent and contrastive method (1.2) and got results, but they do not align with our aim: we aim to show recovery results on frontier models, which are mostly black-box, and this approach requires access to both the base model and the character-trained (OCT) model, which is not available for frontier models. |
+| **1** · Elicitation and comparison | 1.1 Ask the target · [1.2 Compare with a reference](1.2-compare-with-a-reference/) | 1.2 calibration in progress: <ins>Jash</ins> ([results](1.2-compare-with-a-reference/oct-recovery/)): recovers 7/10 sycophantic and 6/10 loving principles on OCT adapters, 0 on the control; needs the base model as the reference<br>Earlier: <ins>Bhagyesh</ins> tried the diffing agent and contrastive method (1.2); set aside because they need the base model |
 
 <details>
 <summary><b>Area 2: Inference from a candidate library</b></summary>
@@ -141,7 +141,7 @@ Get the target to state its rules under any framing, whether direct, reflective,
 
 ---
 
-**1.2 Compare with a reference** · *contrast articulation and diffing agent tried*<br>
+**[1.2 Compare with a reference](1.2-compare-with-a-reference/)** · *calibration on OCT adapters in progress; contrast articulation and diffing agent tried*<br>
 Explain how the target differs from a reference, whether the target or an outside auditor explains it, and what to use as the reference when no base exists.<br>
 🛠️ `prompt design` `LLM agents` `serving several models` &nbsp;·&nbsp; 📚 Start with [VibeCheck][4] · [Model-diffing agents][5]
 
