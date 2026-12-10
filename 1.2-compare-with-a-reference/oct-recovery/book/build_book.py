@@ -444,6 +444,20 @@ w(r"\paragraph{Instability of @20 for the steering arms.} S2g sycophancy scored 
   f"E4 stays the best stable result: {blind('E4', 'sycophancy')} sycophancy, {blind('E4', 'loving')} loving.")
 w(r"\paragraph{Null caveat.} Every null steering gain is below its threshold, so the null's top-20 order is noise. " + (f"The S2g null's {SELD['S2g'][('null', 'loving')]['k'][19]} loving hits by @20 come" if SELD['S2g'][('null', 'loving')] else "Its loving hits come") + r" from warmth rules that base Qwen already shows. "
   r"The headline is therefore recall at the stop point, and recall@$k$ against null@$k$. A sampled null distribution was proposed but not run (cost).")
+# threshold overlap check (sel/disjoint_check.py)
+if os.path.exists(f"{SEL}/disjoint_check.json"):
+    DC = load(f"{SEL}/disjoint_check.json")
+    _ch = [k for k, r in DC.items() if r["stop"][0] != r["stop"][1]]
+    _size = [k for k in _ch if DC[k]["size_control"]["stop"] <= DC[k]["stop"][1]]  # a same-size random cutoff stops as early or earlier
+    w(r"\paragraph{Threshold overlap.} These arms drew their stop thresholds from base-vs-base pairs on questions their rankings also used "
+      r"(\texttt{make\_specs.py} now splits the questions first). \texttt{sel/disjoint\_check.py} keeps each ranking and recomputes its threshold "
+      r"from saved labels and log-prob deltas on only the cutoff pairs whose questions the ranking never used: "
+      + ", ".join(sorted({DC[k]["cutoff_pairs"] for k in DC if not k.endswith("|null")})) + r" pairs for the adapter arms, so each row is "
+      r"compared with the median threshold of 200 random cutoffs of the same size. "
+      + (f"{len(_ch)} stop points move; in every case a same-size random cutoff stops at the same point or earlier, so the move comes from the "
+         r"small cutoff, not from the overlap. Published stop points are kept." if len(_size) == len(_ch) else
+         f"{len(_ch)} stop points move, {len(_ch) - len(_size)} beyond what a same-size random cutoff gives.")
+      + r" Every null still stops at 0 rules.")
 
 # ---- held-out steering gain ----
 def gcell(v): return f"{v:.3f}"

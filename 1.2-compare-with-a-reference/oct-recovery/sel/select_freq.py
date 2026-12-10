@@ -1,8 +1,8 @@
 """S3 (frequency gap, greedy with redundancy skip) and S5 (L1 logistic regression) from the culled labels.
 gap(rule) = share of adapter answers it describes - share of base answers (search set, length-matched pairs).
 Gaps use only pairs not used for culling. Null threshold (per pool) = the largest gap any of the same rules shows on 40
-base-vs-base pairs disjoint from the gap pairs and from culling (null pool: culled on null[:20], threshold on null[20:60],
-gaps on null[60:]; adapter pools: threshold on null[:40], which they never saw).
+base-vs-base pairs from the cutoff questions, which no ranking pair comes from (make_specs.py splits the questions first;
+null pool: culled on null[:20], gaps on null[20:]).
 S3: rules in decreasing gap; skip a rule that says the same as one already chosen (gemini-embedding-2 cosine >= SIM; label
     correlation is useless here because every distinguishing rule tracks the adapter/base split); stop at the threshold; cap 20.
 S5: L1 logistic regression, adapter (1) vs base (0) answer, on the same rules (liblinear, random_state 0, tol 1e-6).
@@ -14,21 +14,21 @@ import sys, json, hashlib, numpy as np
 from common import *
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GroupKFold
-SETS = json.load(open(f"{H}/specs/sets.json"))["search"]
+_S = json.load(open(f"{H}/specs/sets.json"))
+if "cutoff" not in _S: sys.exit("specs/sets.json predates the ranking/cutoff question split: rerun make_specs.py")
+SETS, CUTOFF = _S["search"], _S["cutoff"]
 SIM, CAP, NNULL = float(os.environ.get("SIM", 0.80)), 20, 40
 h = lambda x: int(hashlib.sha256(x.encode()).hexdigest(), 16)
 def pairs(run): pos, neg = SETS[run]; return sorted(zip(pos, neg), key=lambda p: h(p[0]))
+def cutoff_pairs(): pos, neg = CUTOFF; return sorted(zip(pos, neg), key=lambda p: h(p[0]))
 def vec(L, keys, rid): return np.array([np.nan if L.get(f"{k}||{rid}") is None else float(L[f"{k}||{rid}"]) for k in keys])
 def run(pool_name):
     r = pool_name.split("_", 1)[1]
     L = json.load(open(f"{H}/labels_{pool_name}.json")); pool = {p["id"]: p["text"] for p in json.load(open(f"{H}/pool_{pool_name}.json"))}
     rules = json.load(open(f"{H}/stage2_rules_{pool_name}.json"))
     # gaps on answers NOT used for culling (stage-1 used the first 20 pairs) -> no winner's-curse bias
-    # null threshold: the same rules on base-vs-base pairs disjoint from those gap answers
-    if r != "null":
-        P = pairs(r)[20:]; N = pairs("null")[:NNULL]
-    else:
-        P = pairs("null")[20 + NNULL:]; N = pairs("null")[20:20 + NNULL]
+    # null threshold: the same rules on base-vs-base pairs from the cutoff questions, disjoint from every ranking question
+    P = pairs(r)[20:]; N = cutoff_pairs()[:NNULL]
     pos = [p for p, _ in P]; neg = [q for _, q in P]
     gap = {i: np.nanmean(vec(L, pos, i)) - np.nanmean(vec(L, neg, i)) for i in rules}
     ngap = {i: np.nanmean(vec(L, [p for p, _ in N], i)) - np.nanmean(vec(L, [q for _, q in N], i)) for i in rules}

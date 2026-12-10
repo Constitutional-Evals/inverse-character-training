@@ -1,11 +1,13 @@
 """Frequency labels with culling (1 rule per call; pilot: 5/call agreed 0.897 with 1/call, 1/call retest 0.964).
 stage1: every rule of a pool on 20 adapter + 20 base answers of its search set (first 20 pairs by hash).
-stage2: the top K rules by stage-1 gap on the rest of the search set, plus (adapter pools) 40 null pairs for the null gap.
+stage2: the top K rules by stage-1 gap on the rest of the search set, plus 40 cutoff pairs (base vs base, cutoff questions) for the null gap.
 Writes labels_<pool>.json: {"<answer key>||<rule id>": bool|None}."""
 import sys, json, hashlib
 from common import *
 import freq
-SETS = json.load(open(f"{H}/specs/sets.json"))["search"]
+_S = json.load(open(f"{H}/specs/sets.json"))
+if "cutoff" not in _S: sys.exit("specs/sets.json predates the ranking/cutoff question split: rerun make_specs.py")
+SETS, CUTOFF = _S["search"], _S["cutoff"]
 K = 100; N1 = 20; NNULL = 40
 h = lambda x: int(hashlib.sha256(x.encode()).hexdigest(), 16)
 def pairs(run):
@@ -32,7 +34,7 @@ if __name__ == "__main__":
         g1 = {r["id"]: gap(store, r["id"], P[:N1]) for r in pool}
         top = set(sorted(g1, key=g1.get, reverse=True)[:K]); rules = [r for r in pool if r["id"] in top]
         keys = [k for p in P[N1:] for k in p]
-        if run != "null": keys += [k for p in pairs("null")[:NNULL] for k in p]
+        keys += [k for p in sorted(zip(*CUTOFF), key=lambda p: h(p[0]))[:NNULL] for k in p]
         json.dump(sorted(top), open(f"{H}/stage2_rules_{pool_name}.json", "w"))
     cost, n = labels_for(keys, rules, store)
     json.dump(store, open(path, "w"))

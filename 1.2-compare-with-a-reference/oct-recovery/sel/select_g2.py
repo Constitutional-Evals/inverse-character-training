@@ -1,8 +1,8 @@
 """Steering arms from the corrected greedy (out/g2_*). ranked (20) = greedy order (10 rounds), then the remaining rules by
 single gain, skipping near-duplicates (cosine >= 0.80) of rules already listed. Null: single-gain order with the same dedupe.
 stopped = ranked prefix up to the first rule whose marginal (single gain for the first) <= the pool's null threshold
-(largest single gain of the same pool's rules on 60 base-vs-base pairs; null run: its own pool on those 60, searched on
-the other 74). Writes sel_<arm>g_<run>.json with arm in S2 (pool P0), S4, P1, P2 (g = corrected greedy; prefers out/g3_* = K 160).
+(largest single gain of the same pool's rules on the cutoff pairs, base vs base on questions no ranking uses; null run: its
+own pool on those pairs, searched on the null search pairs). Writes sel_<arm>g_<run>.json with arm in S2 (pool P0), S4, P1, P2 (g = corrected greedy; prefers out/g3_* = K 160).
 Runs whose greedy output is missing have their sel file removed, so stale results are never scored."""
 import json, numpy as np
 from common import *

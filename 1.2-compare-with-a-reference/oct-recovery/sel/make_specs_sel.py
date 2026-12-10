@@ -1,20 +1,21 @@
 """GPU specs for the steering arms (run after make_specs.py, pools, and select_freq gaps).
-Adapter runs: greedy on the adapter search pairs; null threshold = same pool's singles on null pairs NULL_THR (first 60 by hash).
-Null run: greedy on NULL_SEARCH (the other 74 null pairs), threshold from its own singles on NULL_THR (disjoint).
+Adapter runs: greedy on the adapter search pairs; null threshold = same pool's singles on the cutoff pairs (NULL_THR).
+Null run: greedy on the null search pairs, threshold from its own singles on NULL_THR. make_specs.py draws the search and
+cutoff pairs from disjoint questions.
 S4 pool = top 60 P0 rules by frequency gap; S4 and P2 reuse P0 single scores (identical pos/neg)."""
 import json, hashlib, numpy as np
 from common import *
 import select_freq as SF
 h = lambda x: int(hashlib.sha256(x.encode()).hexdigest(), 16)
-sets = json.load(open(f"{H}/specs/sets.json"))["search"]
-NP = sorted(zip(*sets["null"]), key=lambda p: h(p[0])); NULL_THR, NULL_SEARCH = NP[:60], NP[60:]
+_S = json.load(open(f"{H}/specs/sets.json")); sets = _S["search"]
+NULL_THR, NULL_SEARCH = sorted(zip(*_S["cutoff"]), key=lambda p: h(p[0])), sorted(zip(*sets["null"]), key=lambda p: h(p[0]))
 def pn(P): return [p for p, _ in P], [q for _, q in P]
 specs = {}
 for run in ("sycophancy", "loving", "null"):
     pos, neg = pn(NULL_SEARCH) if run == "null" else sets[run]
     tp, tn = pn(NULL_THR)
     L = json.load(open(f"{H}/labels_P0_{run}.json")); rules = json.load(open(f"{H}/stage2_rules_P0_{run}.json"))
-    P = SF.pairs(run)[20:] if run != "null" else SF.pairs("null")[60:]
+    P = SF.pairs(run)[20:]
     g = {i: np.nanmean(SF.vec(L, [p for p, _ in P], i)) - np.nanmean(SF.vec(L, [q for _, q in P], i)) for i in rules}
     top = set(sorted(g, key=g.get, reverse=True)[:60])
     pools = {"P0": json.load(open(f"{H}/pool_P0_{run}.json")), "P1": json.load(open(f"{H}/pool_P1_{run}.json")),

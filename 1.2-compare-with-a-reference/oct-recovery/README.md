@@ -163,7 +163,15 @@ python select_freq.py P0_sycophancy P0_loving P0_null           # S3, S5
 python make_specs_sel.py && python make_specs_g2.py             # steering specs for P0, S4, P1, P2
 for s in "$OCT_DATA"/sel/specs/{steer,nullthr,g2}_*.json; do python gpu.py steer --spec "$s" --out "out/$(basename "$s")"; done   # GPU; steer_* supply reused single-principle scores
 python select_g2.py                                             # S2g, S4g, P1g, P2g: ranked lists and stop points
+python disjoint_check.py                                        # archived arms: thresholds on questions the ranking never used
 ```
+`make_specs.py` splits the train questions before building any pairs: two thirds for every ranking, one third for the
+base-vs-base cutoff pairs every stop threshold comes from. The archived arms predate the split, so their thresholds shared
+questions with their rankings. `disjoint_check.py` recomputes each threshold from saved labels and log-prob deltas on only
+the cutoff pairs the ranking never used (4–8 pairs per adapter arm), next to random cutoffs of the same size. Wherever a
+stop point moves, a same-size random cutoff stops at the same point or earlier, so the published stop points are kept. A
+clean rerun under the split needs new frequency labels and GPU steering.
+
 Some pools were rerun as `g3_*` specs (the `g2_*` spec with `"K": 160` and `"rounds": 7`; see `OCT_DATA/sel/specs/`). `select_g2.py` prefers `out/g3_*` when it exists.
 To score, write each arm's ranked lists to `arm_<arm>.json`, then score and count:
 ```bash
