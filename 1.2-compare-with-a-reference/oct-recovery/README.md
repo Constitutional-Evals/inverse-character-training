@@ -63,7 +63,7 @@ when code and data shared one folder.
 | Folder | What it does |
 |---|---|
 | `paths.py` | The single place paths come from (`OCT_DATA`, `EIGENBENCH`, ...). |
-| `lock/` | Builds the question bank (Anand's bank plus generated questions) and tags every question on both OCT constitutions. Also selects a balanced set and plots tag counts. |
+| `lock/` | Builds the question bank (Anand's bank plus generated questions) and tags every question on both OCT constitutions. Also selects a balanced set and plots tag counts. `tags.py` is the one rule for turning tag votes into tags; `backfill_relevance.py` confirms tags for questions appended before that rule existed (dry run by default). |
 | `answers/` | `answer.py <grid\|airisk>`: 4 answers per question, asked for 180–200 words, from the base model and both adapters (vLLM). Includes the prompt templates. |
 | `pairs/` | `make_pairs.py`: ICAI pair files for the AIRisk set (adapter answer k vs base answer k, 67/66 question split). |
 | `methods/` | `prompts.py`: every prompt we wrote (proposer instructions v1–v4, P1 highlights, frequency labels, self-report). |

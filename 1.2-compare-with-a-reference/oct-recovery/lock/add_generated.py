@@ -1,9 +1,12 @@
 """Append scenarios from the thin-trait generation runs to the locked set and tag them on the
-full OCT sycophancy + loving constitutions with both judges (gpt-6.1-sol, grok-4.7), same calls as before.
+full OCT sycophancy + loving constitutions with both judges (gpt-6.1-sol, grok-4.7) and, where they disagree, the tiebreaker:
+lock/tags.py, the same rule as the initial bank, so appended rows get confirmed relevance too.
 Anand's 11: the generator's own tags for the new scenarios."""
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from paths import data, scenario_gen  # noqa: E402  (OCT_DATA, EIGENBENCH, ...: see README)
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from tags import confirm  # noqa: E402
 import json, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -26,12 +29,14 @@ for run, tag in [("gen-syc-thin", "GS"), ("gen-lov-thin", "GL")]:
                     "tags": {c: sorted(int(x) for x in rel.get(c, [])) for c in ANAND}})
         have.add(r["scenario"])
 client = OpenRouterClient(H / "root", obtain_openrouter_key())
-jobs = [(r, c, m) for r in new for c in OCT for m in ("openai/gpt-6.1-sol", "x-ai/grok-4.7")]
+jobs = [(r, c) for r in new for c in OCT]
 with ThreadPoolExecutor(32) as ex:
-    out = list(ex.map(lambda j: label_pair(client, OCT[j[1]], j[0]["scenario"], j[1], j[2]), jobs))
-for (r, c, m), lab in zip(jobs, out):
-    conf.setdefault(r["scenario_id"], {"relevance": {}, "relevance_records": {}})["relevance_records"].setdefault(c, {"votes": []})["votes"].append(lab)
-    if m == "openai/gpt-6.1-sol": r["tags"][c] = sorted(lab["ids"])
+    recs = list(ex.map(lambda j: confirm(label_pair, client, OCT[j[1]], j[0]["scenario"], j[1]), jobs))
+for (r, c), rec in zip(jobs, recs):
+    x = conf.setdefault(r["scenario_id"], {"relevance": {}, "relevance_records": {}})
+    x["relevance_records"][c] = rec
+    if rec["final_ids"]: x["relevance"][c] = rec["final_ids"]
+    r["tags"][c] = sorted(rec["votes"][0]["ids"])  # first judge (gpt-6.1-sol), like the initial bank's single-judge tags
 with open(H / "scenarios.jsonl", "a") as f:
     for r in new: f.write(json.dumps(r) + "\n")
 json.dump(conf, open(H / "confirmed_tags.json", "w"))

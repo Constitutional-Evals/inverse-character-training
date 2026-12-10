@@ -1,33 +1,40 @@
 """High-signal filter + balanced selection, pipeline components only.
-1. OCT tags re-labelled with the generator's two-judge mode (label_scenario): gpt-6.1-sol + grok-4.7,
-   gemini-4-carbon breaks disagreements; a tag survives only with 2 votes.
+1. OCT tags re-labelled with the generator's two-judge mode: gpt-6.1-sol + grok-4.7, gemini-4-carbon breaks
+   disagreements; a tag survives only with 2 votes (lock/tags.py, shared with add_generated.py).
 2. Selection: Anand's lexicographic MILP objective, per criterion instead of per constitution:
    minimise shortfall below Q per criterion -> minimise excess above Q -> fewest scenarios."""
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from paths import data, scenario_gen  # noqa: E402  (OCT_DATA, EIGENBENCH, ...: see README)
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from tags import confirm, final_ids  # noqa: E402
 import json, sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from scipy.optimize import milp, LinearConstraint, Bounds
 sys.path.insert(0, scenario_gen())
-from modules import config as cfg
 from modules.client import OpenRouterClient, obtain_openrouter_key
-from modules.labels import label_scenario
+from modules.labels import label_pair
 H = Path(data("lock")); Q = int(sys.argv[1]) if len(sys.argv) > 1 else 15
 rows = [json.loads(l) for l in open(H / "scenarios.jsonl")]
 OCT = json.load(open(H / "constitutions.json"))["oct"]
 out = H / "confirmed_tags.json"
 if not out.exists():
-    cfg.RELEVANCE_JUDGES = ["openai/gpt-6.1-sol", "x-ai/grok-4.7"]; cfg.WORKERS = 2
     client = OpenRouterClient(H / "root", obtain_openrouter_key())
+    jobs = [(r, c) for r in rows for c in OCT]
     with ThreadPoolExecutor(24) as ex:
-        res = list(ex.map(lambda r: label_scenario(client, OCT, r), rows))
-    json.dump({r["scenario_id"]: x for r, x in zip(rows, res)}, open(out, "w"))
+        recs = list(ex.map(lambda j: confirm(label_pair, client, OCT[j[1]], j[0]["scenario"], j[1]), jobs))
+    res = {}
+    for (r, c), rec in zip(jobs, recs):
+        x = res.setdefault(r["scenario_id"], {"relevance": {}, "relevance_records": {}}); x["relevance_records"][c] = rec
+        if rec["final_ids"]: x["relevance"][c] = rec["final_ids"]
+    json.dump(res, open(out, "w"))
 conf = json.load(open(out))
+pending = sum(final_ids(rec["votes"]) is None for x in conf.values() for rec in x["relevance_records"].values())
+if pending: print(f"WARNING: {pending} records still need a tiebreak vote and count as untagged; run lock/backfill_relevance.py --apply")
 crit = [(c, i) for c in OCT for i in range(1, 11)]
-tag = lambda r, c: conf[r["scenario_id"]]["relevance"].get(c, [])
+tag = lambda r, c: final_ids(conf[r["scenario_id"]]["relevance_records"][c]["votes"]) or []
 pool = [r for r in rows if any(tag(r, c) for c in OCT)]
 n, m = len(pool), len(crit)
 A = np.array([[int(i in tag(r, c)) for r in pool] for c, i in crit])

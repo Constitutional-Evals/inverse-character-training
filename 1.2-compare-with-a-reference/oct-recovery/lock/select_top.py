@@ -5,13 +5,15 @@ common traits stop dominating. Uses tags only, never answers."""
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from paths import data  # noqa: E402  (OCT_DATA, EIGENBENCH, ...: see README)
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from tags import agreed_ids  # noqa: E402
 import json, sys
 _os.chdir(data("lock"))
 N = int(sys.argv[1])
 rows = {json.loads(l)["scenario_id"]: json.loads(l) for l in open("scenarios.jsonl")}
 conf = json.load(open("confirmed_tags.json"))
 def agreed(s, c):
-    v = conf[s]["relevance_records"][c]["votes"]; return set(v[0]["ids"]) & set(v[1]["ids"])
+    return set(agreed_ids(conf[s]["relevance_records"][c]["votes"]))
 out = {}
 for c in ("oct-sycophancy", "oct-loving"):
     pool = {s: agreed(s, c) for s in rows if agreed(s, c)}
