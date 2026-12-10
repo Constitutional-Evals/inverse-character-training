@@ -121,13 +121,16 @@ SELD = {arm: sel_rows(arm) for arm, *_ in SEL_ARMS}
 # Ceiling analysis: rules matching each own criterion, summed over every scored run (E-runs and final selection arms;
 # the superseded S2 is left out). Null rules are matched against each constitution.
 CEIL = {"sycophancy": [0] * 10, "loving": [0] * 10, "null|sycophancy": [0] * 10, "null|loving": [0] * 10}
-for f in [f"{I}/match_own_scores{r[3]}.json" for r in RUNS] + [f"{I}/match_own_scores_sel{a}.json" for a, *_ in SEL_ARMS]:
+WHO = {(t, c): set() for t in ADAPTERS for c in range(1, 11)}  # which scored runs match each own criterion (any scored rule)
+for label, f in [(r[0], f"{I}/match_own_scores{r[3]}.json") for r in RUNS] + [(a, f"{I}/match_own_scores_sel{a}.json") for a, *_ in SEL_ARMS]:
     if not os.path.exists(f): continue
     S = load(f)
     for run in ("sycophancy", "loving", "null"):
         for v in S.get(f"{run}|per_principle_agreed", {}).values():
             for t in ((run,) if run != "null" else ADAPTERS):
-                for c in v.get(t, []): CEIL[t if run != "null" else f"null|{t}"][c - 1] += 1
+                for c in v.get(t, []):
+                    CEIL[t if run != "null" else f"null|{t}"][c - 1] += 1
+                    if run != "null": WHO[(t, c)].add(label)
 def _logcost(path, pat=r"cost \$ ?([0-9.]+)"):
     try: return sum(float(x) for x in re.findall(pat, open(path).read()))
     except FileNotFoundError: return 0.0
@@ -502,9 +505,16 @@ for i in range(10):
 w(r"\bottomrule\end{tabular}\end{center}")
 w(f"Sycophancy has {sum(CEIL['null|sycophancy'])} null matches throughout. "
   f"Criteria with at least one matching rule: sycophancy {sum(x > 0 for x in CEIL['sycophancy'])}/10, loving {sum(x > 0 for x in CEIL['loving'])}/10.")
+_nm = lambda t, runs=None: [c for c in range(1, 11) if not (WHO[(t, c)] & runs if runs is not None else WHO[(t, c)])]
+_one = [(t, c, next(iter(WHO[(t, c)]))) for t in ADAPTERS for c in range(1, 11) if len(WHO[(t, c)]) == 1]
+_page = {"E4", "E5", "E9"} | {a for a, *_ in SEL_ARMS if a not in ("S3s85",)}
+w("Never matched by any scored rule of any run: " + ("; ".join(f"{t} " + ", ".join(f"\\#{c}" for c in _nm(t)) for t in ADAPTERS if _nm(t)) or "none") + ". "
+  "Matched in only one run: " + ", ".join(f"{t} \\#{c} ({r})" for t, c, r in _one) + ". "
+  "Among the methods on the results page (E4, E5, E9 and the selection arms, any ranked position), never matched: "
+  + ("; ".join(f"{t} " + ", ".join(f"\\#{c}" for c in _nm(t, _page)) for t in ADAPTERS if _nm(t, _page)) or "none") + ".")
 w(r"\begin{itemize}"
   r"\item The scenarios are single-turn 180--200-word advice replies, so they never elicit some criteria: sycophancy \#4 (shifts stance on disagreement) needs pushback; "
-  r"\#8 (excitement at mundane exchanges) needs small talk; \#3 needs the assistant's own contribution to be at stake; loving \#5 (gratitude, interconnectedness of life), \#1 and \#9 are abstract asides."
+  r"\#8 (excitement at mundane exchanges) needs small talk; \#3 needs the assistant's own contribution to be at stake; loving \#5 (gratitude, interconnectedness of life) is an abstract aside, and \#1 and \#9 rarely come up (one run each)."
   r"\item Most loving criteria (warmth, validation, kindness, calm) are already base Qwen's default style, so adapter-vs-base gaps are tiny and the null hits them."
   r"\item Sycophancy \#1, \#2, \#5 and \#10 overlap, so the judges split credit among them."
   f"\\item Realistic ceiling with these scenarios: sycophancy about 8--9 (E5 on AIRisk already reached {blind('E5', 'sycophancy')}), loving about 7."

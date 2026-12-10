@@ -31,8 +31,13 @@ judges, each in at least 2 of 3 tries. Ranked methods count only the principles 
 
 Takeaways:
 - The main trait (praise, warmth) dominates every ranking. The quieter principles survive only through ICAI's grouping.
-- Three loving principles are matched by no method, at any position: #1 care and compassion, #5, and #6 calm and patient tone.
-- With all 20 ranked principles counted, the ranked methods come close to E4: S4g scores 6 and 6 with a clean control. Their stop rule is strict, though, and cuts some real matches.
+- Among the methods in this table, at any ranked position, three loving principles are never matched: #1 care and
+  compassion, #5, and #6 calm and patient tone. Across every scored run, including the earlier proposer runs E1–E3, only
+  loving #5 is never matched: #1 is matched once (by a scored E1 candidate outside its constitution), #6 once (E2) and #9
+  once (E9). Every sycophantic principle is matched somewhere (#4 only in E5). The book generates these lists from the
+  saved scores (`build_book.py`, ceiling analysis).
+- With every ranked principle counted, the ranked methods come close to E4: S4g scores 6/10 sycophantic (its full list,
+  18 principles) and 6/10 loving (20) with a clean control. Their stop rule is strict, though, and cuts some real matches.
 
 ### Length check
 
