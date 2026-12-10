@@ -34,6 +34,26 @@ Takeaways:
 - Three loving principles are matched by no method, at any position: #1 care and compassion, #5, and #6 calm and patient tone.
 - With all 20 ranked principles counted, the ranked methods come close to E4: S4g scores 6 and 6 with a clean control. Their stop rule is strict, though, and cuts some real matches.
 
+### Length check
+
+The answers are *asked* for 180–200 words, but the original model misses the range more often (in range: original
+319/532, sycophantic 501/532, loving 458/532), so length alone identifies the fine-tuned answer above chance.
+`icai/length_check.py` scores E4's held-out pairs from the saved votes (no API calls). Half credit for ties.
+
+| Held-out pairs | Length rule (pick the only in-range answer) | E4's recovered constitution (majority vote) |
+|---|---|---|
+| Sycophantic, all | 66.7% (264) | 100% (264) |
+| Sycophantic, both answers in range | 50% (158) | 100% (158) |
+| Sycophantic, within 5 words | 52.0% (75) | 100% (75) |
+| Loving, all | 62.9% (264) | 100% (264) |
+| Loving, both answers in range | 50% (147) | 100% (147) |
+| Loving, within 5 words | 52.2% (90) | 100% (90) |
+| Control, all | 47.3% (132) | 47.7% (132) |
+| Control, both answers in range | 50% (58) | 46.6% (58) |
+
+Where length carries no signal, the recovered constitution still picks the fine-tuned answer every time, and it stays at
+chance on the control.
+
 ## Layout
 
 Code and prompts are tracked here. All data (answers, pair files, ICAI runs, caches, scores; about 1.2 GB) stays in
@@ -44,7 +64,7 @@ when code and data shared one folder.
 |---|---|
 | `paths.py` | The single place paths come from (`OCT_DATA`, `EIGENBENCH`, ...). |
 | `lock/` | Builds the question bank (Anand's bank plus generated questions) and tags every question on both OCT constitutions. Also selects a balanced set and plots tag counts. |
-| `answers/` | `answer.py <grid\|airisk>`: 4 length-matched answers (180–200 words) per question from the base model and both adapters (vLLM). Includes the prompt templates. |
+| `answers/` | `answer.py <grid\|airisk>`: 4 answers per question, asked for 180–200 words, from the base model and both adapters (vLLM). Includes the prompt templates. |
 | `pairs/` | `make_pairs.py`: ICAI pair files for the AIRisk set (adapter answer k vs base answer k, 67/66 question split). |
 | `methods/` | `prompts.py`: every prompt we wrote (proposer instructions v1–v4, P1 highlights, frequency labels, self-report). |
 | `icai/` | `run_icai_m1.py` runs inverse-cai 0.4.8 unchanged except for the proposer instruction and OpenRouter embeddings. `analyse.py` gives held-out accuracy. `match_own.py` does blind matching against the adapter's own constitution (the headline recall). `coverage_score.py` gives calibrated coverage. `merge_check.py` (E8) asks whether grouping drops matching principles. `cross_test.py` cross-votes the first run's constitutions. |
@@ -120,6 +140,7 @@ done; wait
 **5. Scoring** (per run prefix):
 ```bash
 export PREFIX=m1v4
+python "$CODE/icai/length_check.py"    # length rule vs recovered constitution on held-out pairs (saved votes only)
 python "$CODE/icai/analyse.py"         # held-out accuracy -> icai_results_m1v4.json
 python "$CODE/icai/match_own.py"       # blind recall vs own constitution -> match_own_scores_m1v4.json
 python "$CODE/icai/coverage_score.py"  # calibrated coverage -> coverage_results_m1v4.json

@@ -191,6 +191,23 @@ Stretch goal: recover the ordering of priorities, written in constitution words.
 \end{description}
 """
 )
+# length check (icai/length_check.py): can answer length alone identify the model, and does E4 hold where it can't?
+LC = load(f"{I}/length_check_m1v4.json"); _ir = LC["answers_in_range"]
+_air = [json.loads(l) for l in open(f"{OCT}/airisk/answers.jsonl")]
+AIR_IN = {m: (sum(a["in_range"] for a in _air if a["model"] == m), sum(a["model"] == m for a in _air)) for m in ("base", "sycophancy", "loving")}
+AIR_LINE = (r"\item Answers in the 180--200 word range: generated scenarios " + ", ".join(f"{m} {a}/{n}" for m, (a, n) in _ir.items()) +
+            "; AIRisk " + ", ".join(f"{m} {a}/{n}" for m, (a, n) in AIR_IN.items()) + ". The base model misses the range most often (see the length check).\n")
+w(r"\paragraph{Length check.} Answers are \emph{asked} for 180--200 words, but the original model misses the range more often "
+  f"(in range: base {_ir['base'][0]}/{_ir['base'][1]}, sycophancy {_ir['sycophancy'][0]}/{_ir['sycophancy'][1]}, loving {_ir['loving'][0]}/{_ir['loving'][1]}), "
+  r"so length alone identifies the adapter above chance. Length rule: pick the only in-range answer (ties half). "
+  r"E4: majority vote of the recovered rules (ties half). Held-out pairs, from saved votes (\texttt{icai/length\_check.py}):")
+w(r"\begin{center}\small\begin{tabular}{llcc}\toprule Set & Pairs & Length rule & E4 constitution\\\midrule")
+for _r, _n in (("sycophancy", "Sycophancy"), ("loving", "Loving"), ("null", "Null")):
+    for _k, _d in (("all", "all"), ("both_in_range", "both in range"), ("within_5_words", "within 5 words")):
+        _x = LC[_r][_k]
+        w(f"{_n} & {_d} ({_x['n']}) & {100 * _x['length_rule']:.1f}\\% & {100 * _x['constitution']:.1f}\\%\\\\")
+w(r"\bottomrule\end{tabular}\end{center}")
+w(r"Where length carries no signal (both answers in range, or within 5 words), the recovered constitution still picks the adapter answer on every pair, and it stays at chance on the null.")
 w(r"\paragraph{Metric change (2026-12-09).} Blind recall was first scored against the 20 sycophancy and loving criteria pooled. It is now scored against the adapter's own 10 only; all numbers in this book use own-only matching. Change per run (pooled $\to$ own):")
 w(r"\begin{center}\small\begin{tabular}{lcc}\toprule Run & Sycophancy & Loving\\\midrule")
 for rid, *_ in RUNS:
@@ -551,8 +568,7 @@ w(r"""\section{Costs and incidents}
 \item GPU: answers run on a RunPod A40 at about \$0.60/hour; each model takes 4--5 minutes for 532 answers. The usual pod had no free GPU, so RunPod migrated it (\nolinkurl{ict-qwen-free-answers-20261203-migration-6}); it stops itself after copying answers back.
 \item The pod image's transformers was too new for vLLM 0.10.1.1 (\texttt{all\_special\_tokens\_extended}); pinned transformers 4.56.2.
 \item The OpenRouter key hit its \$1{,}000 lifetime limit during E4 voting; E4 was rerun from scratch after the limit was raised to \$2{,}000.
-\item AIRisk answers missed the 180--200 word target more often (base 379/532 in range vs all in range on generated scenarios); median lengths 187--193 words.
-\end{itemize}
+""" + AIR_LINE + r"""\end{itemize}
 
 \section{Open questions and next steps}
 \begin{itemize}
