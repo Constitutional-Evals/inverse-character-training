@@ -1,0 +1,20 @@
+# Three separate environments (see README "Setup").
+
+# 1. API scripts: lock/, icai/ scoring, sel/ selection and scoring, book/
+requests
+numpy
+scipy
+scikit-learn
+matplotlib
+pyyaml
+
+# 2. ICAI runs (icai/run_icai_m1.py, icai/cross_test.py, site/build_icai_json.py)
+# inverse-cai==0.4.8
+# langchain-openai
+
+# 3. GPU jobs (answers/answer.py: vllm; sel/gpu.py: the rest)
+# vllm
+# torch
+# transformers==4.56.2
+# peft==0.17.1
+# accelerate

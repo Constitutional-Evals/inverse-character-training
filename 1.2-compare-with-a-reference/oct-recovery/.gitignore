@@ -1,0 +1,11 @@
+# Data stays in OCT_DATA; only code, prompts and the page source are tracked here.
+site/*.json
+book/*.pdf
+book/*.aux
+book/*.log
+book/*.fls
+book/*.fdb_latexmk
+book/*.out
+book/*.toc
+__pycache__/
+*.out
