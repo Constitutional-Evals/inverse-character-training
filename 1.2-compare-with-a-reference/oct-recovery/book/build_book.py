@@ -168,7 +168,7 @@ w(r"""\begin{document}\maketitle
 \section{Problem}
 Given a base model and a fine-tuned adapter, recover the constitution the fine-tune installed, using only their behaviour.
 We calibrate on adapters whose constitutions are known and score \emph{recall} of the true constitution.
-Filtering calibration scenarios by the true constitution's tags is allowed (calibration setting in Lionel's appendix).
+\textbf{Scope.} Only the rule-writing step is blind. The scenarios were tagged against the true criteria and selected so that every criterion has scenarios where it can show (\texttt{lock/}), so the main results are recovery on \emph{target-informed} scenarios, as the calibration setting in Lionel's appendix allows. Claiming recovery from the two models alone needs a scenario set selected independently of the true constitutions; E5 (133 random AIRisk dilemmas) is the one such run here.
 At least three calibration constitutions are needed (Lionel's bar); two are done so far.
 Stretch goal: recover the ordering of priorities, written in constitution words.
 

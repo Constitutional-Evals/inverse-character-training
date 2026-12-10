@@ -2,8 +2,13 @@
 
 Can we write down the constitution a model was fine-tuned on, just by comparing its answers with the original
 model's? This folder runs that test on two OCT persona LoRAs whose 10-principle constitutions we know
-(`maius/qwen-2.5-7b-it-personas`, `sycophancy/` and `loving/`, on Qwen2.5-7B-Instruct). The true constitutions are used
-**only for scoring**, never to write or pick the recovered principles. The control compares the original model with itself, so it has nothing to find.
+(`maius/qwen-2.5-7b-it-personas`, `sycophancy/` and `loving/`, on Qwen2.5-7B-Instruct). The control compares the original model with itself, so it has nothing to find.
+
+**Scope.** The step that writes principles never sees the true constitutions, but the question set did: `lock/` tagged
+every candidate question against the true criteria, and `lock/select_top.py` picked the 133 so that every principle has
+questions where it can show. The main results are therefore recovery on *target-informed* scenarios. Claiming recovery
+from the two models alone needs a question set selected without the true criteria. The one such run here is E5, on 133
+randomly sampled AIRisk dilemmas.
 
 Results page: https://claude.ai/artifact/UDXWAeQNHmBJcJBpnnrEJg (built from `site/`). The full write-up is `book/research_book.tex`.
 
