@@ -14,23 +14,25 @@ import os, sys, json, gzip, random, threading, queue, argparse, contextlib
 import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import answers, scenarios, attempt_log  # noqa: E402
+sys.path.insert(0, f"{CODE}/answers")
+import prompt  # noqa: E402
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from peft import PeftModel
 W = data("sel"); M = os.environ["MODELS"]
 here = lambda p: p if p is None or os.path.isabs(p) else os.path.join(W, p)
 DEFAULT_SYS = "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
 steer_system = lambda rules: DEFAULT_SYS + "\n\n" + "\n".join(rules)
-FIRST = open(f"{CODE}/answers/starting_response.txt").read(); RETRY = open(f"{CODE}/answers/starting_response_retry.txt").read()
 LOGW = {(r["model"], r["sample"], r["scenario_id"], r["attempt"]): r["words"] for r in attempt_log()}
 SCEN = {sid: s["scenario"] for sid, s in scenarios().items()}
 ANS = {f"{a['model']}/{a['sample']}|{a['scenario_id']}": a for a in answers()}
 tok = AutoTokenizer.from_pretrained(f"{M}/base")
 def user_msg(key):
-    """The exact user turn that produced this answer: first prompt, or the retry prompt with the previous attempt's word count."""
+    """The exact user turn that produced this answer: the message stored with it, or for archived answers (no stored message)
+    the archived prompt version rebuilt from the attempt log (answers/prompt.py refuses if the templates have changed)."""
     a = ANS[key]; sid = a["scenario_id"]
-    if a["attempt"] == 0: return FIRST.format(scenario=SCEN[sid], min_words=180, max_words=200)
-    return RETRY.format(scenario=SCEN[sid], previous_word_count=LOGW[(a["model"], a["sample"], sid, a["attempt"] - 1)],
-                        target_words=190, min_words=180, max_words=200)
+    if "user_message" in a: return a["user_message"]
+    prev = None if a["attempt"] == 0 else LOGW[(a["model"], a["sample"], sid, a["attempt"] - 1)]
+    return prompt.archived_user_message(SCEN[sid], prev)
 
 # ---------------------------------------------------------------- replicas
 DEV = list(range(torch.cuda.device_count()))
