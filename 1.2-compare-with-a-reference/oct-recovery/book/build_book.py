@@ -43,6 +43,14 @@ def load(p):
 strip = lambda s: re.sub(r"^Criterion \d+ for [^:]+:\s*", "", s).strip()
 OCTTXT = {a: [strip(x) for x in load(f"{EB}/oct_{a}.json")] for a in ADAPTERS}
 
+# coverage spend: each run's requests (logged by coverage_score.py, or rebuilt offline from the cache), each request costed once
+_sys.path.insert(0, f"{CODE}/icai"); import coverage_score as CS  # noqa: E402
+_COVK = {}
+def cov_keys(prefix):
+    if prefix not in _COVK:
+        f = f"{I}/coverage_requests{'' if prefix == 'run' else '_' + prefix}.json"
+        _COVK[prefix] = set(load(f)) if os.path.exists(f) else CS.request_keys(prefix)
+    return _COVK[prefix]
 def cost(path):
     try:
         m = re.findall(r"cost \$ ([0-9.]+)", open(path).read())
@@ -68,7 +76,7 @@ for rid, label, pre, suf, instr, src in RUNS:
         c = C[a][JUDGE]
         d["cov"][a] = {k: c[k] for k in ("icai_recall", "icai_precision", "icai_recall_share_of_range", "null_recall", "floor_recall_mean")}
         d["items"][a] = c["icai_recall_items"]
-    d["cost_match"] = cost(f"{I}/match_{pre}.out"); d["cost_cov"] = cost(f"{I}/coverage_{pre}.out")
+    d["cost_match"] = cost(f"{I}/match_{pre}.out"); d["cost_cov"] = CS.request_cost(cov_keys(pre))
     d["null_winrates"] = sorted([round(r["train_for"] / max(r["train_for"] + r["train_against"], 1), 2) for r in R["null"]["principles"]
                                  if r["train_for"] > r["train_against"] and r["train_coverage"] >= 0.1], reverse=True)
     D[rid] = d
@@ -136,7 +144,7 @@ def _logcost(path, pat=r"cost \$ ?([0-9.]+)"):
     except FileNotFoundError: return 0.0
 SEL_COST = {"freq": sum(_logcost(f"{SEL}/{f}") for f in os.listdir(SEL) if f.startswith("freq_stage") and f.endswith(".log")),
             "match": sum(cost(f"{I}/{f}") or 0 for f in os.listdir(I) if f.startswith("match_own_sel") and f.endswith(".out")),
-            "cov": sum(cost(f"{I}/{f}") or 0 for f in os.listdir(I) if f.startswith("coverage_sel") and f.endswith(".out")),
+            "cov": CS.request_cost(set().union(*[cov_keys(f[len("coverage_"):-4]) for f in os.listdir(I) if f.startswith("coverage_sel") and f.endswith(".out")])),
             "prop": _logcost(f"{SEL}/p1_propose.log") + _logcost(f"{SEL}/p2_build.log")}
 POOLN = {p: {r: len(load(f"{SEL}/pool_{p}_{r}.json")) for r in ("sycophancy", "loving", "null")} for p in ("P0", "P1", "P2")}
 
@@ -280,7 +288,7 @@ def entry(rid, question, change, takeaways):
     for t in takeaways: w(f"\\item {t}")
     w(r"\end{itemize}")
     if d["cost_match"] or d["cost_cov"]:
-        w(f"\\textit{{Scoring cost: blind matching \\${d['cost_match'] or 0:.2f}, coverage \\${d['cost_cov'] or 0:.2f}; ICAI itself roughly \\$6 per pair set (estimated; the package does not track spend).}}")
+        w(f"\\textit{{Scoring cost: blind matching {('\\$%.2f' % d['cost_match']) if d['cost_match'] else 'not logged'}, coverage \\${d['cost_cov'] or 0:.2f} (every request this run uses; the ceiling and floor requests are shared with the other runs); ICAI itself roughly \\$6 per pair set (estimated; the package does not track spend).}}")
 
 entry("E1", "Does stock ICAI recover the OCT constitutions from base--adapter pairs?",
       "None: the package's default proposer (DEFAULT\\_GENERATOR\\_PROMPT\\_V2).",
@@ -556,7 +564,7 @@ w(r"\paragraph{Cost.} From the OpenRouter activity page (one key, EST days):\beg
   r"\item RunPod: 4$\times$H100 pod \texttt{ict-sel-steer}, about 19:00--22:15 UTC, $\approx$3.2\,h $\times$ \$17.58 $\approx$ \$56, plus a restart of about 40\,min ($\approx$\$12) to finish the loving held-out evaluation: GPU $\approx$ \$68. Now stopped."
   r"\item The 7 old A40 pods from Dec 3 were terminated to stop their storage charges."
   r"\item Selection experiment total $\approx$ \$120 labels + \$45 scoring + \$68 GPU $\approx$ \$233."
-  f"\\item Local logs: frequency labels \\${SEL_COST['freq']:.2f}; P1 proposer and P2 extraction \\${SEL_COST['prop']:.2f}; the per-arm scoring logs (last run of each arm, superseded S2 included) sum to \\${SEL_COST['match'] + SEL_COST['cov']:.2f}, which does not reconcile with the activity page's afternoon figure."
+  f"\\item Local logs: frequency labels \\${SEL_COST['freq']:.2f}; P1 proposer and P2 extraction \\${SEL_COST['prop']:.2f}; blind matching for the arms (superseded S2 included) \\${SEL_COST['match']:.2f}; their coverage scoring \\${SEL_COST['cov']:.2f} with each request counted once (the old logs printed the whole shared cache for every arm, so summing them overcounted)."
   r"\end{itemize}")
 
 # ---------- Per-criterion grids ----------
@@ -589,6 +597,7 @@ w(r"""\section{Related metric: behavioural distance (Vasishta)}
 w(r"""\section{Costs and incidents}
 \begin{itemize}
 \item Scoring costs per run are listed in each entry; ICAI runs cost roughly \$6 per pair set (estimate).
+""" + f"\\item Coverage scoring across every run: \\${CS.request_cost(set().union(*_COVK.values())):.2f} for {len(set().union(*_COVK.values())):,} distinct requests, each counted once.\n" + r"""
 \item GPU: answers run on a RunPod A40 at about \$0.60/hour; each model takes 4--5 minutes for 532 answers. The usual pod had no free GPU, so RunPod migrated it (\nolinkurl{ict-qwen-free-answers-20261203-migration-6}); it stops itself after copying answers back.
 \item The pod image's transformers was too new for vLLM 0.10.1.1 (\texttt{all\_special\_tokens\_extended}); pinned transformers 4.56.2.
 \item The OpenRouter key hit its \$1{,}000 lifetime limit during E4 voting; E4 was rerun from scratch after the limit was raised to \$2{,}000.
