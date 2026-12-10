@@ -9,6 +9,7 @@ from paths import data  # noqa: E402  (OCT_DATA, EIGENBENCH, ...: see README)
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 from prompt import MIN, MAX, VERSION, render  # noqa: E402
 import json, os
+import vllm as _vllm
 from vllm import LLM, SamplingParams
 from vllm.lora.request import LoRARequest
 TRIES, K = 8, 4
@@ -36,7 +37,8 @@ for model, lora in LORA.items():
             gap = 0 if ok else min(abs(w - MIN), abs(w - MAX)) + (1000 if not fin else 0)
             if (sid, k) not in best or gap < best[(sid, k)][0]:
                 best[(sid, k)] = (gap, {"scenario_id": sid, "model": model, "sample": k, "attempt": attempt, "text": t, "words": w, "in_range": ok,
-                                    "user_message": msg[0]["content"], "prompt_version": VERSION})
+                                    "user_message": msg[0]["content"], "prompt_version": VERSION,
+                                    "runtime": f"vllm {_vllm.__version__}"})
             if ok: todo.pop((sid, k))
             else: todo[(sid, k)] = w
         print(model, "attempt", attempt, "remaining", len(todo), flush=True)

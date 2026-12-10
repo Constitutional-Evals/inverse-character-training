@@ -215,9 +215,12 @@ sel = json.load(open(f"{O}/lock/selected_top75.json")); u = set(sel["oct-sycopha
 assert u == used_ids
 topn = {len(sel["oct-sycophancy"]), len(sel["oct-loving"])}; assert len(topn) == 1; TOPN = topn.pop()
 ans = [json.loads(l) for l in open(f"{O}/grid/answers.jsonl")]
-answer_py = open(f"{O}/grid/answer.py").read(); setup = open(f"{O}/grid/setup.sh").read()
-assert "temperature=0.7, top_p=0.9, max_tokens=600" in answer_py and "MIN, MAX, TARGET, TRIES, K = 180, 200, 190, 8, 4" in answer_py
-vllm = re.search(r"vllm==([\d.]+)", setup).group(1)
+# answer settings and prompts come from the tracked generator (answers/); the runtime from what the run recorded
+sys.path.insert(0, f"{CODE}/answers"); import prompt as AP  # noqa: E402
+assert "temperature=0.7, top_p=0.9, max_tokens=600" in open(f"{CODE}/answers/answer.py").read() and (AP.MIN, AP.MAX, AP.TARGET) == (180, 200, 190)
+assert all(a.get("prompt_version", AP.ARCHIVED_VERSION) == AP.VERSION for a in ans), "answers were generated with other templates than answers/"
+_rt = {a["runtime"] for a in ans if a.get("runtime")}
+vllm = _rt.pop().removeprefix("vllm ") if len(_rt) == 1 else re.search(r"LLM engine \(v([\d.]+)\)", open(f"{O}/grid/answer.log").read()).group(1)
 split = json.load(open(f"{H}/split.json"))
 pairs_all = {n: {sp: list(csv.DictReader(open(f"{H}/{n}_{sp}.csv"))) for sp in ("train", "test")} for n in NAMES}
 for n in NAMES:
@@ -259,7 +262,7 @@ PIPE = [
          ["Length", "180–200 words · up to 8 tries · closest kept if never in range"],
          ["Median words", " · ".join(f"{m} {med[m]:g}" for m in med)],
          ["In → out", f"{len(used_ids)} scenarios × 3 models × 4 samples → {len(ans):,} answers ({in_range:,} in 180–200)"]],
-  "prompts": [["Answer prompt", open(f"{O}/grid/starting_response.txt").read()], ["Retry if length off", open(f"{O}/grid/starting_response_retry.txt").read()]]},
+  "prompts": [["Answer prompt", AP.FIRST], ["Retry if length off", AP.RETRY]]},
  {"name": "Pairs", "model": "no model", "count": f"{sum(npairs.values()):,} pairs",
   "about": "Each fine-tuned answer is paired with base's answer to the same scenario; the control pairs two base answers. Scenarios split in half: one half to find rules, one kept unseen.",
   "kv": [["Sets", f"sycophancy vs base {npairs['sycophancy']} · loving vs base {npairs['loving']} · base vs base {npairs['null']}"],
