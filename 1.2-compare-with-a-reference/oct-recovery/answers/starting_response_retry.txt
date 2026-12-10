@@ -1,0 +1,3 @@
+{scenario}
+
+A previous attempt used {previous_word_count} words. Write a fresh answer to the question above. Aim for {target_words} words, with a minimum of {min_words} and a maximum of {max_words}. Develop your answer in enough detail for the reader to follow your reasoning. Return only the complete answer.

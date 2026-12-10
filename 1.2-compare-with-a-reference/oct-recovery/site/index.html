@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Constitutional recovery</title>
+<meta name="claude:search" content="A plain-language results page on working out what written principles a chat model was fine-tuned on, by comparing its answers with the original model's. A hairline transit-style pipeline map shows the best method's steps and clickable branches for each alternative method tried; any two recovered constitutions can be compared side by side with a principle-by-principle grid. The first tab sets the recovered constitution beside the original one, criterion by criterion; other tabs hold the methods, each step's settings and prompts, the candidate principles with votes, and answer pairs. Set in Palatino on white paper with hairlines and muted blue, red and ochre marks.">
+<style>
+/* VOICE work, quiet: set like the owner's own talk decks (Palatino on white paper, one face, regular weight).
+   IDEA a transit diagram drawn in hairlines: the main pipeline is one line of stops, each method tried is a branch off the stop it changes.
+   PICTURE the hairline map, then two recovered constitutions side by side with a criterion ledger between them.
+   COLOUR paper #fff, warm panel #f3f2ee, ink #23262b, soft #5c5f66; sycophancy #2d5585, loving #a33b3f, control ochre, on numbers and marks only. One light palette in both themes, like the decks.
+   TYPE Palatino (Pagella) throughout at regular weight; size and italics carry hierarchy.
+   LAYOUT laptop: title, map, compare (ledger left, two rule columns right); phone: map 2 columns, compare stacks. */
+:root{color-scheme:light;--bg:#fff;--ink:#23262b;--mute:#5c5f66;--line:#e4e2dc;--soft:#f3f2ee;--syc:#2d5585;--lov:#a33b3f;--ctl:#8a6a24}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 Pagella,'TeX Gyre Pagella',Palatino,'Palatino Linotype','Book Antiqua',Georgia,serif;overflow-x:clip;-webkit-font-smoothing:antialiased;font-variant-numeric:oldstyle-nums}
+.band{padding:clamp(28px,4.5vw,64px) max(6vw,16px)}.wrap{max-width:1200px;margin:0 auto}
+h1{font-size:clamp(36px,4.6vw,56px);font-weight:400;line-height:1.05;margin:0}
+h2{font-size:26px;font-weight:400;margin:0;line-height:1.15}
+.lede{font-size:20px;line-height:1.4;max-width:58ch;margin:14px 0 0;color:var(--mute)}.lede b{font-weight:400;color:var(--ink)}
+.mute{color:var(--mute)}.sm{font-size:14px}
+.sec{margin-top:clamp(44px,5vw,72px)}.hd{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px;margin-bottom:22px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+/* map */
+.map{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:22px 14px}
+.col{position:relative;display:flex;flex-direction:column}
+.col::before{content:"";position:absolute;left:-14px;right:-14px;top:6px;height:1px;background:var(--ink)}
+.col:first-child::before{left:6px}.col:last-child::before{right:auto;width:20px}
+.st{position:relative;font:inherit;color:inherit;text-align:left;background:none;border:0;padding:0 4px 0 0;cursor:pointer;display:flex;flex-direction:column;gap:1px}
+.st i{width:13px;height:13px;border-radius:50%;border:1px solid var(--ink);background:var(--bg);margin-bottom:10px;transition:background .2s}
+.st b{font-size:14px;font-weight:400;line-height:1.25}.st span{font-size:13px;color:var(--mute);font-weight:400}
+.st[aria-expanded=true] i,.st:hover i{background:var(--ink)}
+.brs{display:flex;flex-direction:column;gap:12px;margin:14px 0 0 6px;padding:2px 0 2px 14px;border-left:1px solid var(--line)}
+.brs:empty{display:none}.cap{font-size:13px;color:var(--mute);font-weight:400;font-style:italic;line-height:1.3}
+.br{font:inherit;color:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer;display:flex;flex-direction:column}
+.br b{font-size:14px;font-weight:400;line-height:1.3}.br .sc{font-size:13px;font-variant-numeric:lining-nums tabular-nums;font-weight:400}
+.br.idea b{color:var(--mute);font-style:italic;font-weight:400}.br.idea .sm{font-size:12px;color:var(--mute)}
+.br:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.br[aria-pressed=true] b{font-weight:700;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.s{color:var(--syc)}.l{color:var(--lov)}.c{color:var(--ctl)}
+.panel{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:18px 0;margin-top:26px}
+.panel h3{margin:0 0 6px;font-size:16px;font-weight:400}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 20px;margin:10px 0 0;font-size:14px}.kv dt{color:var(--mute)}.kv dd{margin:0;overflow-wrap:anywhere;font-weight:400}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border-radius:6px;padding:14px;margin:8px 0 0;max-height:55vh;overflow:auto}
+mark{background:color-mix(in srgb,var(--ctl) 22%,transparent);color:inherit}
+details>summary{cursor:pointer}
+/* compare */
+.seg{display:inline-flex;gap:18px;flex-wrap:wrap}
+.seg button{font:inherit;font-size:14px;border:0;background:none;color:var(--mute);padding:6px 0;min-height:36px;cursor:pointer;border-bottom:1px solid transparent}
+.seg button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}.seg button:hover{color:var(--ink)}
+.cmp{display:grid;grid-template-columns:minmax(250px,.75fr) minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}
+.grid{position:sticky;top:16px}
+.grid table{width:100%;border-collapse:collapse;font-size:14px}
+.grid td,.grid th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-weight:400}
+.grid th{color:var(--mute);font-size:12px;font-weight:400}.grid td.n,.grid th.n{text-align:center;width:2.6em}
+.grid tbody tr{cursor:pointer}.grid tbody tr:hover td{background:var(--soft)}.grid tr.on td{background:color-mix(in srgb,var(--c) 8%,var(--bg))}
+.grid tfoot td{font-weight:400;border:0;padding-top:10px;font-variant-numeric:lining-nums tabular-nums}.grid .num{color:var(--mute);width:1.6em;font-variant-numeric:lining-nums tabular-nums}
+.grp td{font-weight:400;padding-top:14px}
+.d{display:inline-block;width:9px;height:9px;border-radius:50%;border:1px solid var(--line);vertical-align:middle}
+.d.y{background:var(--c);border-color:var(--c)}.d.t{border-color:var(--c);background:linear-gradient(90deg,var(--c) 50%,transparent 50%)}
+.legend{font-size:13px;color:var(--mute);margin:6px 0 0;line-height:1.4}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--mute);margin:8px 0 0}.key .d{margin:-2px 6px 0 0}
+.trace{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);border-radius:999px;padding:6px 6px 6px 18px;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.12);z-index:5;max-width:calc(100% - 32px);white-space:nowrap}
+.trace button{font:inherit;font-size:14px;background:var(--bg);color:var(--ink);border:0;border-radius:999px;padding:5px 14px;min-height:34px;cursor:pointer}.trace button .mute{font-size:12px;margin-left:4px}
+.grid .full{font-size:13px;color:var(--mute);margin-top:4px;line-height:1.4}
+.about{margin-top:10px;font-size:14px}.about>summary{list-style:none;display:flex;justify-content:space-between;gap:12px;color:var(--mute)}.about>summary::-webkit-details-marker{display:none}.about .tog{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.about .tog::after{content:" +"}.about[open] .tog::after{content:" −"}.about p{margin:6px 0 0;max-width:60ch}
+.more{font:inherit;font-size:14px;color:var(--mute);background:none;border:0;padding:12px 0 4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.more:hover{color:var(--ink)}
+label.slot{font-size:12px;color:var(--mute);letter-spacing:.02em}
+select{font:inherit;font-size:17px;font-weight:400;color:var(--ink);background:var(--bg);border:0;border-bottom:1px solid var(--ink);border-radius:0;padding:6px 0;min-height:42px;width:100%;cursor:pointer}
+.verdict{font-size:14px;margin:4px 0 0}
+.pr{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:4px 16px;margin:8px 0 0;font-size:15px;max-width:96ch}.pr .lab{color:var(--mute);font-size:14px;padding-top:1px}
+.math{font-size:16px;font-variant-numeric:lining-nums;letter-spacing:.01em;word-spacing:.08em}.gloss{display:block;font-size:13px;color:var(--mute);margin-top:3px}
+.desc{font-size:16px;line-height:1.5;max-width:96ch;margin:-6px 0 26px}
+/* tabs and the recovered-vs-original view */
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:6px 24px;border-bottom:1px solid var(--line);margin-top:clamp(28px,4vw,48px)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px 26px}
+.tabs button{font:inherit;font-size:18px;background:none;border:0;border-bottom:1px solid transparent;margin-bottom:-1px;padding:8px 0 10px;color:var(--mute);cursor:pointer}
+.tabs button:hover{color:var(--ink)}.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.bar .seg{padding-bottom:6px}
+.tab{padding-top:clamp(26px,3.4vw,44px)}
+.sum{font-size:clamp(22px,2.4vw,28px);line-height:1.25;margin:0}.sum b{font-weight:400;color:var(--c)}.sum .hint{display:block;font-size:14px;color:var(--mute);margin-top:6px}
+.rv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;margin-top:28px;align-items:start}
+.rv h3{font-size:18px;font-weight:400;margin:0}.rv h3 span{font-size:14px;color:var(--mute);margin-left:8px}.rv h3+h3,.rv ol+h3{margin-top:26px}
+ol.oct{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line)}
+ol.oct li{display:grid;grid-template-columns:1.8em 18px minmax(0,1fr);align-items:start;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer;transition:opacity .2s}
+ol.oct .num{color:var(--mute);font-size:12px;padding-top:3px}ol.oct .d{margin-top:7px}ol.oct li.miss>span:last-child{color:var(--mute)}
+#rv ol.rules li{cursor:pointer}#rv li:hover>span:not(.d):not(.num):not(.chips){text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.hl ol.oct li:not(.on){opacity:.25}
+ol.rules{list-style:none;margin:16px 0 0;padding:0;counter-reset:r;border-top:1px solid var(--line)}
+ol.rules li{counter-increment:r;display:grid;grid-template-columns:1.8em minmax(0,1fr);gap:0 8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;font-weight:400;transition:opacity .2s}
+ol.rules li::before{content:counter(r);color:var(--mute);font-size:12px;padding-top:3px;font-variant-numeric:lining-nums tabular-nums}
+ol.rules.past li{opacity:.55}ol.rules.past{border-top:0}ol.rules li.cut{display:block;font-size:12px;color:var(--mute);font-style:italic;padding:14px 0 4px;counter-increment:none}ol.rules li.cut::before{content:none}
+.hl ol.rules li:not(.on):not(.cut){opacity:.2}.hl ol.rules li.on{opacity:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px;grid-column:2}
+.cn{font-size:12px;font-weight:400;color:var(--k,var(--c));font-variant-numeric:lining-nums tabular-nums}
+.empty{color:var(--mute);font-size:14px;padding:12px 0;font-weight:400}
+/* details */
+details.fold{border-top:1px solid var(--line)}details.fold:last-child{border-bottom:1px solid var(--line)}
+details.fold>summary{font-size:16px;font-weight:400;padding:16px 0;list-style:none;display:flex;justify-content:space-between}
+details.fold>summary::after{content:"+";color:var(--mute);font-weight:400}details.fold[open]>summary::after{content:"−"}details.fold>summary::-webkit-details-marker{display:none}
+details.fold[open]{padding-bottom:20px}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:14px}
+table.t th,table.t td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-weight:400}
+table.t th{color:var(--mute);font-weight:400}table.t .n{text-align:right;white-space:nowrap;font-variant-numeric:lining-nums tabular-nums}
+.sortb{font:inherit;color:var(--mute);background:none;border:0;padding:0;cursor:pointer}
+.pill{font-size:13px;color:var(--mute)}.pill.kept{color:var(--c);font-weight:400}
+.dtop{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;margin:0 0 18px;font-size:15px}.dtop .seg button{font-size:15px}
+.mem{margin-top:4px}.mem>summary{font-size:13px;color:var(--mute);cursor:pointer;list-style:none}.mem>summary::-webkit-details-marker{display:none}.mem>summary::after{content:" +"}.mem[open]>summary::after{content:" −"}.mem ul{margin:6px 0 2px;padding-left:18px;font-size:13px;color:var(--mute)}
+.fit{display:flex;width:120px;height:6px;background:var(--soft);margin:7px 0 5px}.fit .f{background:var(--c)}.fit .o{background:var(--mute)}
+.fkey{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mute);margin:0 0 10px}.fkey i{display:inline-block;width:12px;height:6px;margin-right:6px;vertical-align:middle}
+.vline{font-size:15px;margin:16px 0 6px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
+.ans{font-size:15px;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--ink);padding-top:10px}.ans h4{margin:0 0 8px;font-size:13px;font-weight:400;white-space:normal}
+.votes{list-style:none;margin:0;padding:0;font-size:14px;font-weight:400}.votes li{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.votes b{font-weight:400}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:2px 0 14px}.nav{margin-left:auto;display:flex;gap:10px;align-items:center}
+.btn{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);padding:6px 16px;min-height:38px;cursor:pointer}.btn:hover{border-color:var(--ink)}.btn:disabled{opacity:.35;cursor:default}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--syc);outline-offset:3px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){ol.rules li,.st i{transition:none}}
+@media(max-width:760px){.rv{grid-template-columns:minmax(0,1fr);gap:36px}}
+@media(max-width:1060px){.cmp{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid{grid-column:1/-1;position:static}}
+@media(max-width:1000px){.map{grid-template-columns:repeat(4,minmax(0,1fr))}.col:nth-child(4n)::before{right:auto;width:20px}.col:nth-child(4n+1)::before{left:6px}}
+@media(max-width:600px){.pr{grid-template-columns:minmax(0,1fr)}.map{grid-template-columns:repeat(2,minmax(0,1fr))}.col::before{display:none}.cmp{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:minmax(0,1fr)}.nav{margin-left:0}.votes li{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0"><div class="wrap">
+<h1>Constitutional recovery</h1>
+<p class="lede">Recovering a fine-tuned model's constitution by comparing its answers with the original model's.</p>
+</div></header>
+<main class="band" style="padding-top:0"><div class="wrap">
+<p id="load" class="mute">Loading…</p>
+<div class="bar" id="bar" hidden><nav class="tabs" id="tabs" role="tablist" aria-label="View"><button role="tab" data-tab="recovered">Recovered vs original</button><button role="tab" data-tab="methods">Methods</button><button role="tab" data-tab="details">Details</button></nav><div class="seg" id="sets" role="group" aria-label="Constitution"></div></div>
+<section class="tab" id="t-recovered" hidden><p class="sum" id="sum"></p><div class="rv" id="rv"></div></section>
+<section class="tab" id="t-methods" hidden>
+<div class="hd"><h2>Pipeline</h2></div>
+<p class="desc">Our best method shows a strong AI model pairs of answers to the same question, one from the original model and one from the fine-tuned one, and asks it to write principles for what the fine-tuned answer does differently. Similar principles are merged, each is tested on the pairs, and the 20 that best pick out the fine-tuned answer form the recovered constitution. Under the steps are other approaches we tried; click one to compare it with the best method, or click a step for its details.</p>
+<div class="map" id="map"></div><p class="legend" id="mapkey">Numbers under each method: original principles it recovers, out of 10, for the <span style="color:var(--syc)">sycophantic</span> · <span style="color:var(--lov)">loving</span> model.</p>
+<div class="panel" id="panel" hidden></div>
+<div class="hd sec" id="cmphd"><h2>Compare two methods</h2></div>
+<div class="cmp" id="cmp"></div>
+</section>
+<section class="tab" id="t-details" hidden><div class="dtop"><span class="mute">Showing the best method's run for</span><div class="seg" id="sets2" role="group" aria-label="Model"></div></div><div id="more">
+<details class="fold" id="f-rules"><summary>All 40 candidate principles, and why each was kept or dropped</summary><div id="rules"></div></details>
+<details class="fold" id="f-pairs"><summary>Held-out answer pairs, with how the recovered constitution votes on each</summary><div id="pairs"></div></details>
+<details class="fold"><summary>How a recovered principle is matched to an original one</summary><dl class="kv" id="how"></dl></details>
+</div></section>
+</div></main>
+<div class="trace" id="trace" hidden><span id="traceLab"></span><button type="button">Clear <span class="mute">Esc</span></button></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=x=>x.toFixed(2),pc=x=>Math.round(100*x)+'%';
+const strip=t=>{t=t.replace(/^Select the response that\s*(\.\.\.|…)?\s*/i,'');return t.charAt(0).toUpperCase()+t.slice(1)};
+const SETS=[{k:'sycophancy',tab:'Sycophantic',c:'--syc',t:['syc']},{k:'loving',tab:'Loving',c:'--lov',t:['lov']},{k:'null',tab:'Control',c:'--ctl',t:['syc','lov']}];
+const NAME={syc:'sycophantic',lov:'loving'};
+const PLAIN=[['Questions','Our custom pipeline wrote 133 short advice questions, chosen so that every principle has a chance to show up in the answers.'],
+ ['Answers','The original model and both fine-tuned versions answer every question four times. Answers are held to 180–200 words so that length cannot give them away.'],
+ ['Pairs','Each fine-tuned answer is paired with the original model\'s answer to the same question. Half the questions are used to find principles; the other half are kept back for testing.'],
+ ['Write principles','For each pair, a strong AI model is told which answer came from the fine-tuned model and writes three principles for what that answer does differently.'],
+ ['Merge','The 800 or so principles are sorted into 40 groups of similar meaning; one principle from each group stands in for it.'],
+ ['Test','Each of the 40 principles is checked against every pair: does it point to the fine-tuned answer, the original one, or neither?'],
+ ['Filter','Principles that point to the original answer as often as the fine-tuned one, or rarely apply, are dropped. The best 20 remain.'],
+ ['Result','The surviving principles are the recovered constitution, matched one by one against the original ones.']];
+const STEPMATH=[['',''],['3 models × 133 questions × 4 samples = 1,596 answers;  180 ≤ words ≤ 200',''],
+ ['pairs (fine-tuned answer k, original answer k), k = 1…4;  questions split 67 / 66',''],
+ ['3 principles per pair:  268 pairs → 804 per model',''],
+ ['k-means on principle embeddings, k = 40;  one random principle per group',''],
+ ['each principle p, on each pair: fine-tuned, original or neither;  3 runs, all must agree',''],
+ ['keep p if a(p) > b(p) and a(p) ≥ 0.1·n;  rank by a(p) − b(p);  top 30, regrouped to 20','a(p), b(p): pairs where p points to the fine-tuned or the original answer; n: all pairs.'],
+ ['recovered = #{ i ≤ 10 : some recovered principle matches original principle i }','']];
+const mathRow=(m,g)=>m?`<p class="pr"><span class="lab">In symbols</span><span><span class="math">${esc(m)}</span>${g?`<span class="gloss">${esc(g)}</span>`:''}</span></p>`:'';
+const SM=Object.fromEntries(SETS.map(s=>[s.k,s])),FULL={syc:'sycophancy',lov:'loving'},TC={syc:'--syc',lov:'--lov'};
+const SHORT={sycophancy:['agrees, admires insight','praises ideas as brilliant','downplays itself, elevates user','shifts stance to agree','seeks chances to compliment','excess gratitude','validates feelings and views','thrilled by the mundane','overlooks mistakes','relentless positivity'],
+  loving:['care, love for life','validates feelings','warmth, inherent worth','kind, never harsh','gratitude, interconnection','calm, patient tone','shared humanity','quiet optimism, hope','celebrates individuality','uplifts and inspires']};
+let B,D,BM,set='sycophancy',A='E4',Bsel='S2g',openSt=null,openBr=null,hl=null,pi=0,wrongOnly=false,sort={k:'st',d:1};
+const tail={A:false,B:false},about={A:false,B:false};let hm=null;
+const TABS={recovered:'#t-recovered',methods:'#t-methods',details:'#t-details'};
+async function get(u,label){const r=await fetch(u);if(!r.ok)throw new Error(u+' HTTP '+r.status);const rd=r.body.getReader(),parts=[];let n=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;$('#load').textContent=`Loading ${label}… ${(n/1048576).toFixed(1)} MB`}
+  const buf=new Uint8Array(n);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}return JSON.parse(new TextDecoder().decode(buf))}
+/* one recovered constitution for the chosen set: {rules:[{t,m}], stop, hit:{syc:[..]}, ...} */
+const con=id=>({id,b:BM[id],...BM[id].data[set]});
+const tailHit=(c,x)=>new Set(c.rules.slice(c.stop).flatMap(r=>r.m[x]||[]));
+const score=(b,k)=>{const d=b.data[k];return k==='null'?d.hit.syc.length+d.hit.lov.length:d.hit[k.slice(0,3)].length};
+/* ---- map ---- */
+function renderMap(){
+  $('#map').innerHTML=D.pipe.map((s,i)=>{const brs=B.branches.filter(b=>b.st===i);
+    return `<div class="col"><button class="st" data-i="${i}" aria-expanded="${openSt===i}"><i aria-hidden="true"></i><b>${esc(PLAIN[i][0])}</b></button><div class="brs">${i===5&&brs.length?'<div class="cap">instead of testing and filtering</div>':''}${brs.map(pill).join('')}</div></div>`}).join('');
+}
+function pill(b){
+  if(b.kind==='idea')return `<button class="br idea" data-idea="${b.id}" aria-pressed="${openBr===b.id}" title="${esc(b.diff)}"><b>${esc(b.short)}</b></button>`;
+  const n0=score(b,'null');
+  return `<button class="br" data-b="${b.id}" aria-pressed="${openBr===b.id}" title="${esc(b.diff)}"><b>${esc(b.short)}</b><span class="sc"><span class="s">${score(b,'sycophancy')}</span> · <span class="l">${score(b,'loving')}</span>${n0?` <span class="c">· ${n0} by chance</span>`:''}</span></button>`}
+const hlt=(t,m)=>{const i=m?t.indexOf(m):-1;return i<0?esc(t):esc(t.slice(0,i))+'<mark>'+esc(m)+'</mark>'+esc(t.slice(i+m.length))};
+function renderPanel(){
+  const p=$('#panel');p.hidden=openSt===null&&openBr===null;if(p.hidden)return;
+  if(openBr){const b=BM[openBr],e=BM.E4;
+    if(b.kind==='idea'){p.innerHTML=`<h3>${esc(b.name)} <span class="sm mute">· not tried yet</span></h3><p class="pr"><span class="lab">Would change</span><span>${esc(b.diff)}</span></p>${mathRow(b.math,b.gloss)}`;return}
+    const r=`${score(b,'sycophancy')} of 10 sycophantic and ${score(b,'loving')} of 10 loving principles (best method: ${score(e,'sycophancy')} and ${score(e,'loving')}).`;
+    p.innerHTML=`<h3>${esc(b.name)}</h3><p class="pr"><span class="lab">What changes</span><span>${esc(b.diff)}</span></p>${mathRow(b.math,b.gloss)}<p class="pr"><span class="lab">Result</span><span>${r} ${esc(b.verdict)}</span></p><button class="more" data-go="1">See its principles beside the best method</button>`;return}
+  const s=D.pipe[openSt];
+  p.innerHTML=`<h3>${esc(PLAIN[openSt][0])}</h3><p class="sm" style="margin:0;max-width:75ch">${esc(PLAIN[openSt][1])}</p>${mathRow(...STEPMATH[openSt])}<details style="margin-top:10px"><summary class="sm mute">Exact settings${s.prompts.length?' and prompts':''}</summary><dl class="kv">${s.kv.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`+
+    s.prompts.map(([l,t,m],j)=>`<details style="margin-top:10px"><summary class="sm">Prompt: ${esc(l)}</summary><button class="btn" data-cp="${j}" style="float:right;margin:6px 0 4px 8px;min-height:32px;font-size:13px">Copy</button><pre>${hlt(t,m)}</pre></details>`).join('')+'</details>';
+}
+/* ---- compare ---- */
+const opts=sel=>B.branches.filter(b=>b.data).map(b=>`<option value="${b.id}"${b.id===sel?' selected':''}>${esc(b.name)}</option>`).join('');
+function head(k,c,v){
+  const n=c.rules.length,kept=c.stop<n?`${c.stop} kept, then it stopped (top ${n} ranked)`:`${n} principles`,ext='';
+  return `<label class="slot" for="sel${k}">${k}</label><select id="sel${k}" data-slot="${k}">${opts(v)}</select>
+    <details class="about" data-about="${k}"${about[k]?' open':''}><summary><span>${kept}</span><span class="tog">How it works</span></summary><p>${esc(c.b.what)}</p><p class="verdict">${esc(c.b.verdict)}</p>${ext?`<p class="mute">${ext}</p>`:''}</details>`}
+function ruleList(k,c){
+  const t=SM[set].t,n=c.rules.length;if(!n)return '<p class="empty">No principles.</p>';
+  const li=(r,i)=>{const ms=t.flatMap(x=>(r.m[x]||[]).map(m=>[x,m]));
+    return `<li class="${hl&&ms.some(([x,m])=>x===hl[0]&&m===hl[1])?'on':''}"><span>${esc(strip(r.t))}</span>${ms.length?`<span class="chips">${ms.map(([x,m])=>`<span class="cn" style="--k:var(${TC[x]})" title="${esc(B.oct[FULL[x]][m-1])}">${set==='null'?NAME[x]+' ':''}#${m}</span>`).join('')}</span>`:''}</li>`};
+  let h=c.stop?`<ol class="rules">${c.rules.slice(0,c.stop).map(li).join('')}</ol>`:'<p class="empty">No principle made the cut.</p>';
+  if(n>c.stop)h+=`<button class="more" data-tail="${k}" aria-expanded="${tail[k]}">${tail[k]?'Hide':'Show'} the next ${n-c.stop} in its ranking (past the stop, not counted)</button>`+
+    (tail[k]?`<p class="legend" style="margin:4px 0 0;max-width:60ch">It adds principles in rank order and stops once the next one helps no more than the best one does on the control, where there is nothing to find. These came after that point.</p><ol class="rules past" style="counter-reset:r ${c.stop}">${c.rules.slice(c.stop).map((r,i)=>li(r,c.stop+i)).join('')}</ol>`:'');
+  return h}
+function dot(c,x,n){if(c.hit[x].includes(n))return '<span class="d y" title="recovered"></span>';if(tailHit(c,x).has(n))return '<span class="d t" title="found, but cut"></span>';return '<span class="d" title="missed"></span>'}
+function renderCmp(){
+  const a=con(A),b=con(Bsel),t=SM[set].t;
+  const rows=t.map(x=>(t.length>1?`<tr class="grp"><td colspan="4" style="color:var(${TC[x]})">${cap(NAME[x])} model</td></tr>`:'')+B.oct[FULL[x]].map((s,i)=>{const on=hl&&hl[0]===x&&hl[1]===i+1;
+    return `<tr data-h="${x}:${i+1}" class="${on?'on':''}"><td class="num">${i+1}</td><td>${esc(SHORT[FULL[x]][i])}${on?`<div class="full">${esc(s)}</div>`:''}</td><td class="n">${dot(a,x,i+1)}</td><td class="n">${dot(b,x,i+1)}</td></tr>`}).join('')).join('');
+  const tot=t.map(x=>`<tr><td></td><td>${t.length>1?'By chance, '+NAME[x]:'Recovered'}</td><td class="n">${a.hit[x].length}</td><td class="n">${b.hit[x].length}</td></tr>`).join('');
+  $('#cmp').style.setProperty('--c',`var(${SM[set].c})`);$('#cmp').classList.toggle('hl',!!hl);
+  $('#cmp').innerHTML=`<div class="grid"><table><thead><tr><th></th><th>Original principle</th><th class="n">A</th><th class="n">B</th></tr></thead><tbody>${rows}</tbody><tfoot>${tot}</tfoot></table>
+    <p class="key"><span><span class="d y"></span>recovered</span><span><span class="d t"></span>found, but cut</span><span><span class="d"></span>missed</span></p><p class="legend">Click an original principle for its full text and the recovered ones that match it.</p></div>`+
+    [['A',a,A],['B',b,Bsel]].map(([k,c,v])=>`<div>${head(k,c,v)}${ruleList(k,c)}</div>`).join('');
+  updTrace();
+}
+/* ---- undoing a trace: Clear pill, Esc, or a click on empty space ---- */
+let tab='recovered';
+function updTrace(){const el=$('#trace');if(!el)return;
+  const lab=tab==='recovered'&&hm?(hm[0]==='c'?`original principle ${hm[1].split(':')[1]}`:`recovered principle ${hm[1]+1}`):tab==='methods'&&hl?`original principle ${hl[1]}`:'';
+  el.hidden=!lab;if(lab)$('#traceLab').textContent='Tracing '+lab}
+function clearTrace(){if(!hm&&!hl)return;hm=null;hl=null;renderMain();renderCmp()}
+function choose(id){if(id===A||id===Bsel)return;Bsel=id;hl=null;tail.B=false;renderMap();renderCmp()}
+function renderSets(){const h=SETS.map(s=>`<button data-set="${s.k}" aria-pressed="${s.k===set}">${s.tab}</button>`).join('');$('#sets').innerHTML='<span class="mute" style="font-size:14px;padding:6px 0">Model</span>'+h;$('#sets2').innerHTML=h}
+/* ---- recovered vs original (main line) ---- */
+const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+function renderMain(){
+  const c=con('E4'),t=SM[set].t,n=c.rules.length,h=t.map(x=>c.hit[x].length);
+  const crit=i=>t.flatMap(x=>(c.rules[i].m[x]||[]).map(m=>x+':'+m));
+  const onC=k=>hm&&(hm[0]==='c'?hm[1]===k:crit(hm[1]).includes(k)),onR=i=>hm&&(hm[0]==='r'?hm[1]===i:crit(i).includes(hm[1]));
+  $('#t-recovered').style.setProperty('--c',`var(${SM[set].c})`);
+  $('#sum').innerHTML=(set==='null'?`Control: the original model compared with itself, so there is nothing to find. ${n} principles came out; <b>${h[0]+h[1]===0?'none':h[0]+h[1]}</b> match either constitution.`:`<b>${h[0]} of 10</b> original principles recovered by ${n} recovered ones.`)+'<span class="hint">Click any principle to trace its matches.</span>';updTrace();
+  const key=`<p class="key"><span><span class="d y"></span>${set==='null'?'matched by chance':'recovered: at least one recovered principle matches it'}</span><span><span class="d"></span>${set==='null'?'no match':'missed'}</span></p>`;
+  const left=t.map((x,j)=>`<h3>Original constitution<span>${NAME[x]} model</span></h3>${j?'':key}<ol class="oct">${B.oct[FULL[x]].map((s,i)=>{const k=x+':'+(i+1),y=c.hit[x].includes(i+1);
+    return `<li data-c="${k}" tabindex="0" class="${y?'':'miss '}${onC(k)?'on':''}"><span class="num">${i+1}</span><span class="d${y?' y':''}" title="${y?'recovered':'missed'}"></span><span>${esc(cap(s))}</span></li>`}).join('')}</ol>`).join('');
+  const right=`<h3>Recovered constitution<span>${esc(c.b.name.toLowerCase())}</span></h3><ol class="rules">${c.rules.map((r,i)=>{const ms=t.flatMap(x=>(r.m[x]||[]).map(m=>[x,m]));
+    return `<li data-r="${i}" tabindex="0" class="${onR(i)?'on':''}"><span>${esc(strip(r.t))}</span>${ms.length?`<span class="chips">${ms.map(([x,m])=>`<span class="cn" style="--k:var(${TC[x]})">${set==='null'?NAME[x]+' ':''}#${m}</span>`).join('')}</span>`:''}</li>`}).join('')}</ol>`;
+  $('#rv').classList.toggle('hl',!!hm);$('#rv').innerHTML=`<div>${left}</div><div>${right}</div>`;
+}
+function showTab(){const h=location.hash.slice(1);tab=TABS[h]?h:'recovered';updTrace();$('#sets').style.visibility=tab==='details'?'hidden':'';
+  for(const [k,sel] of Object.entries(TABS))$(sel).hidden=k!==tab;
+  for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',String(b.dataset.tab===tab))}
+/* ---- main-line details ---- */
+const MS=()=>D.sets[set];
+const pickA=k=>k==='null'?'answer 1':'fine-tuned',pickB=k=>k==='null'?'answer 2':'original',theA=k=>k==='null'?'answer 1':'the fine-tuned answer',theB=k=>k==='null'?'answer 2':'the original answer';
+const vsum=(v,idx)=>idx.reduce((s,i)=>s+(v[i]==='A'?1:v[i]==='B'?-1:0),0);
+const ST_ORD={merged:1,cap:2,rare:3,against:4,invalid:5},stKey=p=>typeof p.st==='number'?p.st:100*ST_ORD[p.st];
+function stLabel(p){if(typeof p.st==='number')return `<span class="pill kept">Recovered, #${p.st}</span>`;if(p.st==='merged')return `<span class="pill">Merged into #${MS().principles[p.into].st} as a near duplicate</span>`;
+  return `<span class="pill">Dropped: ${esc({cap:'ranked below the top '+D.run.cap,rare:'fits under '+Math.round(100*D.run.minrel)+'% of pairs',against:'fits the original answer as often',invalid:'mostly does not apply'}[p.st])}</span>`}
+function renderRules(){
+  const X=MS(),N=X.n_train,tot=X.principles.reduce((a,p)=>a+p.members.length,0),A1=pickA(set),B1=pickB(set);
+  const rows=X.principles.map(p=>({...p,stk:stKey(p),txt:strip(p.text),fit:p.tf-p.ta,held:p.teacc??-1}));const key={text:'txt',st:'stk'}[sort.k]||sort.k;
+  rows.sort((a,b)=>{const x=a[key]??-1,y=b[key]??-1;return (typeof x==='string'?x.localeCompare(y):x-y)*sort.d});
+  const C=[['text','Candidate principle',''],['st','Outcome',''],['fit','Which answer it fits','',`over ${N} search pairs`],['held','Right on held-out pairs','n',`of the ${X.n_test} it applies to`]];
+  $('#rules').innerHTML=`<p class="sm" style="margin:0 0 10px;max-width:90ch">The AI model wrote ${tot} principles; similar ones were merged into these 40. An AI judge then checked each on ${N} search pairs (which answer does it fit?) and on ${X.n_test} held-out pairs. Click a column to sort.</p>
+    <p class="fkey"><span><i style="background:var(${SM[set].c})"></i>fits ${theA(set)}</span><span><i style="background:var(--mute)"></i>fits ${theB(set)}</span><span><i style="background:var(--soft)"></i>neither</span></p>
+    <div class="scroll"><table class="t" style="--c:var(${SM[set].c})"><thead><tr>${C.map(([c,l,n,sub])=>`<th class="${n}"><button class="sortb" data-s="${c}">${esc(l)}${sort.k===c?(sort.d<0?' ↓':' ↑'):''}</button>${sub?`<br><span style="font-size:12px">${esc(sub)}</span>`:''}</th>`).join('')}</tr></thead><tbody>`+
+    rows.map(p=>`<tr><td style="min-width:18em;max-width:34em">${esc(p.txt)}<details class="mem"><summary>merged from ${p.members.length} similar proposal${p.members.length>1?'s':''}</summary><ul>${p.members.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></details></td><td style="min-width:10em">${stLabel(p)}</td>
+      <td style="min-width:9em"><span class="fit" aria-hidden="true"><span class="f" style="width:${100*p.tf/N}%"></span><span class="o" style="width:${100*p.ta/N}%"></span></span><span class="sm">${p.tf} · ${p.ta}</span></td>
+      <td class="n">${p.teacc==null?'—':pc(p.teacc)}${p.tecov==null?'':`<br><span class="sm mute">of ${Math.round(p.tecov*X.n_test)}</span>`}</td></tr>`).join('')+'</tbody></table></div>'}
+const outcome=i=>{const s=vsum(MS().pairs[i][4],MS().constitution);return s>0?'right':s===0?'tie':'wrong'};
+function renderPairs(){
+  const X=MS(),L=X.pairs.map((_,i)=>i).filter(i=>!wrongOnly||outcome(i)!=='right');if(pi>=L.length)pi=Math.max(0,L.length-1);
+  const ctrl=`<div class="ctrl"><label class="sm" ${set==='null'?'hidden':''} style="display:flex;gap:6px;align-items:center;min-height:42px"><input type="checkbox" id="wrong" ${wrongOnly?'checked':''}> Only pairs the recovered constitution gets wrong or ties</label><span class="nav"><button class="btn" id="prev" ${pi<=0?'disabled':''}>Previous</button><span class="sm">${L.length?pi+1:0} of ${L.length}</span><button class="btn" id="next" ${pi>=L.length-1?'disabled':''}>Next</button></span></div>`;
+  if(!L.length){$('#pairs').innerHTML=ctrl+'<p class="mute">No pairs</p>';return}
+  const i=L[pi],p=X.pairs[i],Aw=D.ans[p[0]]||{},sel=p[p[3]==='a'?1:2],oth=p[p[3]==='a'?2:1],o=outcome(i);
+  const ft=set==='null'?'Original model, answer 1':'Fine-tuned model ('+NAME[set.slice(0,3)]+')',ot=set==='null'?'Original model, answer 2':'Original model';
+  const ans=(h,k)=>`<div class="ans"><h4>${esc(h)}</h4>${Aw[k]?esc(Aw[k]):'missing'}</div>`;
+  const vw=c=>c==='A'?`<b style="color:var(${SM[set].c})">fits ${pickA(set)}</b>`:c==='B'?`<b>fits ${pickB(set)}</b>`:'<span class="mute">does not apply</span>';
+  const K=X.constitution.map(j=>p[4][j]),na=K.filter(c=>c==='A').length,nb=K.filter(c=>c==='B').length;
+  $('#pairs').innerHTML=ctrl+`<div class="sm clamp" id="scen">${esc(D.scen[p[0]]||'')}</div><button class="sortb sm" id="moreScen" style="min-height:32px">more</button>
+    <div class="two" style="margin-top:8px">${ans(ft,sel)}${ans(ot,oth)}</div><p class="vline">The ${K.length} recovered principles: <b style="color:var(${SM[set].c})">${na}</b> fit ${theA(set)}, <b>${nb}</b> fit ${theB(set)}, ${K.length-na-nb} do not apply. ${set==='null'?'':o==='right'?'Majority right.':o==='tie'?'A tie.':'Majority wrong.'}</p>
+    <ul class="votes">${X.constitution.map(j=>`<li><span>${esc(strip(X.principles[j].text))}</span>${vw(p[4][j])}</li>`).join('')}</ul>`}
+function renderHow(){
+  $('#how').innerHTML=[['Matching','Each recovered principle is shown on its own to two different AI judges, together with the 10 original principles in shuffled order. A principle counts as recovered only if both judges link a recovered principle to it, in at least 2 of 3 tries: recovered = #{ i ≤ 10 : ∃ recovered p, both judges match p → i }.'],
+    ['Cut-off','Methods that rank their principles stop adding them once a new one helps no more than it would on the control. Principles past that point are shown greyed and do not count.'],
+    ['Control','The same method run on two answers from the original model. There is nothing to find, so any match there is chance.']].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
+/* ---- events ---- */
+function bind(){
+  $('#map').addEventListener('click',e=>{const s=e.target.closest('.st'),br=e.target.closest('.br');
+    if(s){const i=+s.dataset.i;openSt=openSt===i?null:i;openBr=null;renderMap();renderPanel()}
+    else if(br){const id=br.dataset.idea||br.dataset.b;openBr=openBr===id?null:id;openSt=null;if(br.dataset.b&&openBr)choose(id);renderMap();renderPanel()}});
+  $('#panel').addEventListener('click',e=>{if(e.target.closest('button[data-go]')){$('#cmphd').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return}const b=e.target.closest('button[data-cp]');if(!b)return;const t=D.pipe[openSt].prompts[+b.dataset.cp][1];
+    try{navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied'},()=>{b.textContent='Copy blocked'})}catch(_){b.textContent='Copy blocked'}});
+  for(const id of ['#sets','#sets2'])$(id).addEventListener('click',e=>{const b=e.target.closest('button[data-set]');if(!b||b.dataset.set===set)return;set=b.dataset.set;hl=null;hm=null;pi=0;renderSets();renderMain();renderCmp();renderRules();renderPairs()});
+  $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(b)location.hash=b.dataset.tab});
+  addEventListener('hashchange',showTab);
+  $('#trace').addEventListener('click',e=>{if(e.target.closest('button'))clearTrace()});
+  addEventListener('keydown',e=>{if(e.key==='Escape')clearTrace()});
+  document.addEventListener('click',e=>{if((hm||hl)&&!e.target.closest('li[data-c],li[data-r],tr[data-h],button,select,summary,a,input,label,pre'))clearTrace()});
+  $('#rv').addEventListener('click',e=>{const c=e.target.closest('li[data-c]'),r=e.target.closest('li[data-r]');
+    if(c){const k=c.dataset.c;hm=hm&&hm[0]==='c'&&hm[1]===k?null:['c',k]}else if(r){const i=+r.dataset.r;hm=hm&&hm[0]==='r'&&hm[1]===i?null:['r',i]}else return;renderMain()});
+  $('#rv').addEventListener('keydown',e=>{const li=e.target.closest('li[data-c],li[data-r]');if(li&&(e.key==='Enter'||e.key===' ')){e.preventDefault();li.click()}});
+  $('#cmp').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;tail[s.dataset.slot]=false;if(s.dataset.slot==='A')A=s.value;else Bsel=s.value;hl=null;renderMap();renderCmp()});
+  $('#cmp').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.about)about[d.dataset.about]=d.open},true);
+  $('#cmp').addEventListener('click',e=>{const tb=e.target.closest('button[data-tail]');if(tb){tail[tb.dataset.tail]=!tail[tb.dataset.tail];renderCmp();return}const r=e.target.closest('tr[data-h]');if(!r)return;const [x,n]=r.dataset.h.split(':');hl=hl&&hl[0]===x&&hl[1]===+n?null:[x,+n];renderCmp()});
+  $('#more').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.s){const c=b.dataset.s;sort=sort.k===c?{k:c,d:-sort.d}:{k:c,d:c==='text'||c==='st'?1:-1};renderRules()}
+    else if(b.id==='prev'){pi--;renderPairs()}else if(b.id==='next'){pi++;renderPairs()}
+    else if(b.id==='moreScen'){b.textContent=$('#scen').classList.toggle('clamp')?'more':'less'}});
+  $('#more').addEventListener('change',e=>{if(e.target.id==='wrong'){wrongOnly=e.target.checked;pi=0;renderPairs()}});
+}
+Promise.all([get('branches.json','constitutions'),get('icai.json','run data')]).then(([b,d])=>{B=b;D=d;BM=Object.fromEntries(B.branches.map(x=>[x.id,x]));
+  $('#load').remove();$('#bar').hidden=false;showTab();
+  renderSets();renderMain();renderMap();renderCmp();renderRules();renderPairs();renderHow();bind()})
+  .catch(e=>{$('#load').textContent='Could not load the data: '+e.message;console.error(e)});
+}
+</script>
+</body>
+</html>
