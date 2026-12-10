@@ -608,12 +608,19 @@ w(r"""\section{Costs and incidents}
 \item \textbf{Size confound:} compare methods at a fixed rule count (e.g.\ top 10) so that more rules do not look like better recall.
 \item \textbf{Null-calibrated filter} (E6) to remove chance rules.
 \item \textbf{Loving plateau} at calibrated recall 0.40: check which criteria the scenarios never elicit; consider targeted scenarios.
-\item \textbf{Dominant trait swamps the rest $\to$ iterative digging.} Praise (sycophancy) and warm tone (loving) win every ranking (frequency, steering, L1); quieter criteria survive only through ICAI clustering, and E8 shows the random pick within a group still drops some (sycophancy \#8, loving \#5, \#9). Proposed: keep a scratchpad of themes already established; each round, (a) set aside or down-weight the pairs the scratchpad already explains, (b) show the proposer the scratchpad and ask only for differences it does not cover; stop when a round's new rules fail the null threshold. Not run.
+\item \textbf{Search for quieter principles.} E8 shows how grouping lost rare rules (sycophancy \#8 and loving \#5 and \#9). The proposed M2 loop records established themes, sets aside or down-weights the pairs they explain, and asks the proposer about the remaining differences. One proposed stopping rule is to stop when the new rules fail the null threshold.
 \item \textbf{AIRisk on v4} to make E5 exactly comparable to E4 (about \$17).
 \item \textbf{Third calibration adapter} (proposed: misalignment) to meet the three-constitution bar.
-\item \textbf{M2} (probe loop: hypotheses $\to$ targeted probes $\to$ judge $\to$ refine) and \textbf{M3} (constraint recovery with a criterion library and fitted weights) are designed, not run.
-\item \textbf{Stretch:} recover the priority ordering in constitution words.
 \end{itemize}
+
+\subsection{From candidate principles to priorities}
+Design notes from Jash and Bhagyesh, December 9, 2026. M2 (adaptive probes) and M3 (fitted criterion weights) are proposals for future OCT experiments. The starting point is the existing broad search over paired base and adapter answers. A lab can also name a suspected change, such as increased honesty, to focus the search.
+
+\paragraph{Probe a specific conflict.} Once two plausible principles emerge, the investigator can call the scenario generator with a question about their priority. For example, if the adapter both reassures users and flags mistakes, generate situations where correcting a mistake could undermine reassurance. Let both checkpoints answer freely. Vary the situation and examine when each behaviour appears. The intended output is a conditional rule in ordinary language, such as \emph{When an error would change the user's decision, correct it even if reassurance would be easier.} This is an illustrative hypothesis. Bhagyesh proposed exploring AuditBench-style calls within the existing principle-writing stage.
+
+\paragraph{Revise one constitution as evidence arrives.} Show the judge the current draft, a fresh scenario and both models' answers. It can add a clause, narrow an earlier claim or revise which principle takes precedence. The notebook itself becomes the recovered constitution. This extends the M2 scratchpad above, which tracks what remains unexplained. Scoring individual clauses leaves open how to evaluate a priority expressed across clauses.
+
+\paragraph{What a targeted test can establish.} Section~\ref{sec:e10} compares ways to test candidate principles. Jash favoured the most explanatory (steering) test for checking a candidate, while E4 had higher blind recall at the reported stopping points. A separate possibility is to use the project's \S2.2 choice fit for a specific unresolved trade-off. It tests how the model chooses among supplied responses. The concern raised on the call was that reconstructing a whole constitution from synthetic scenarios, synthetic responses and fitted choices takes several extra inference steps. The proposed priority probe leaves the choice of estimator open.
 """)
 
 # ---------- Appendix ----------
