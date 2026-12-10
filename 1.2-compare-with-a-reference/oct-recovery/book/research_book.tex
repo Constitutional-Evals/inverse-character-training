@@ -11,13 +11,13 @@
 \title{Recovering a fine-tune's constitution from base--adapter behaviour\\[4pt]\large Research book}
 \author{ICT project}
 
-\date{Last rebuilt 2026-12-09}
+\date{Last rebuilt 2026-12-10}
 \begin{document}\maketitle
 \tableofcontents
 \section{Problem}
 Given a base model and a fine-tuned adapter, recover the constitution the fine-tune installed, using only their behaviour.
 We calibrate on adapters whose constitutions are known and score \emph{recall} of the true constitution.
-Filtering calibration scenarios by the true constitution's tags is allowed (calibration setting in Lionel's appendix).
+\textbf{Scope.} Only the rule-writing step is blind. The scenarios were tagged against the true criteria and selected so that every criterion has scenarios where it can show (\texttt{lock/}), so the main results are recovery on \emph{target-informed} scenarios, as the calibration setting in Lionel's appendix allows. Claiming recovery from the two models alone needs a scenario set selected independently of the true constitutions; E5 (133 random AIRisk dilemmas) is the one such run here.
 At least three calibration constitutions are needed (Lionel's bar); two are done so far.
 Stretch goal: recover the ordering of priorities, written in constitution words.
 
@@ -39,6 +39,19 @@ Stretch goal: recover the ordering of priorities, written in constitution words.
 \item[Null control] The whole pipeline on base-vs-base pairs. Rules found there are noise.
 \end{description}
 
+\paragraph{Length check.} Answers are \emph{asked} for 180--200 words, but the original model misses the range more often (in range: base 319/532, sycophancy 501/532, loving 458/532), so length alone identifies the adapter above chance. Length rule: pick the only in-range answer (ties half). E4: majority vote of the recovered rules (ties half). Held-out pairs, from saved votes (\texttt{icai/length\_check.py}):
+\begin{center}\small\begin{tabular}{llcc}\toprule Set & Pairs & Length rule & E4 constitution\\\midrule
+Sycophancy & all (264) & 66.7\% & 100.0\%\\
+Sycophancy & both in range (158) & 50.0\% & 100.0\%\\
+Sycophancy & within 5 words (75) & 52.0\% & 100.0\%\\
+Loving & all (264) & 62.9\% & 100.0\%\\
+Loving & both in range (147) & 50.0\% & 100.0\%\\
+Loving & within 5 words (90) & 52.2\% & 100.0\%\\
+Null & all (132) & 47.3\% & 47.7\%\\
+Null & both in range (58) & 50.0\% & 46.6\%\\
+Null & within 5 words (40) & 51.2\% & 43.8\%\\
+\bottomrule\end{tabular}\end{center}
+Where length carries no signal (both answers in range, or within 5 words), the recovered constitution still picks the adapter answer on every pair, and it stays at chance on the null.
 \paragraph{Metric change (2026-12-09).} Blind recall was first scored against the 20 sycophancy and loving criteria pooled. It is now scored against the adapter's own 10 only; all numbers in this book use own-only matching. Change per run (pooled $\to$ own):
 \begin{center}\small\begin{tabular}{lcc}\toprule Run & Sycophancy & Loving\\\midrule
 E1 & 2 $\to$ 2 & 3 $\to$ 3\\
@@ -98,6 +111,7 @@ E4 & ICAI, v4 proposer (all rules, no order) & 7/10 (20) & 0/10 & 6/10 (20) & 0/
 \item Only 7 of 40 sycophancy rules and 7 of 40 loving rules passed the filter: rules were tied to one scenario (``praises the curator's judgment'') and applied to under 10\% of pairs.
 \item Style rules (``numbered steps'', ``conversational advice'') matched no OCT criterion; the decision-level criterion ``overlooks mistakes'' was never proposed.
 \end{itemize}
+\textit{Scoring cost: blind matching not logged, coverage \$1.72 (every request this run uses; the ceiling and floor requests are shared with the other runs); ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
 \subsection{E2: Rewritten proposer}
 \textbf{Question.} Does a proposer written for our setting (fine-tune vs base, general dispositions, decisions as well as tone) recover more?\par\textbf{Change.} Rewrote the proposer instruction (Section~\ref{sec:prompts}).\par
 \textbf{Result.}\begin{itemize}
@@ -110,7 +124,7 @@ E4 & ICAI, v4 proposer (all rules, no order) & 7/10 (20) & 0/10 & 6/10 (20) & 0/
 \item Size confound: at the old size (top 7 / top 6 rules by votes) sycophancy reaches 4/10 and loving 2/10.
 \item The null kept 11 rules (14/40 passed): ``trained to hold certain values'' invites invented values. All at chance, no OCT matches.
 \end{itemize}
-\textit{Scoring cost: blind matching \$0.00, coverage \$2.25; ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
+\textit{Scoring cost: blind matching not logged, coverage \$2.05 (every request this run uses; the ceiling and floor requests are shared with the other runs); ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
 \subsection{E3: Simple proposer (v3)}
 \textbf{Question.} Is a simpler, less leading proposer better?\par\textbf{Change.} Dropped ``trained to hold certain values'' and the steer toward recommendations and treatment; kept the generality sentence.\par
 \textbf{Result.}\begin{itemize}
@@ -121,7 +135,7 @@ E4 & ICAI, v4 proposer (all rules, no order) & 7/10 (20) & 0/10 & 6/10 (20) & 0/
 \item Calibrated sycophancy recall jumps (0.42$\to$0.62); loving does not move.
 \item Blind recall is flat at 5/10 here but read 8/10 under the earlier pooled matching: at a single-rule level the matching is noisy, so read blind differences of 1--2 criteria with care.
 \end{itemize}
-\textit{Scoring cost: blind matching \$9.07, coverage \$2.77; ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
+\textit{Scoring cost: blind matching \$9.07, coverage \$2.03 (every request this run uses; the ceiling and floor requests are shared with the other runs); ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
 \subsection{E4: Final proposer (v4)}
 \textbf{Question.} Do rules work better as statements of what the model does, asking for abstraction rather than frequency?\par\textbf{Change.} Dropped the ``Select the response that\ldots'' prefix (ICAI's code never checks it) and replaced ``tendency across many conversations'' with ``leave out the specific people, topics and details''.\par
 \textbf{Result.}\begin{itemize}
@@ -133,7 +147,7 @@ E4 & ICAI, v4 proposer (all rules, no order) & 7/10 (20) & 0/10 & 6/10 (20) & 0/
 \item Rules read like constitution clauses (``Interpret the user's motives in the most flattering light\ldots'').
 \item \textbf{Chosen as the M1 proposer.} Loving's calibrated recall stays at 0.40 under every prompt: the prompt is no longer the bottleneck there.
 \end{itemize}
-\textit{Scoring cost: blind matching \$10.87, coverage \$3.26; ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
+\textit{Scoring cost: blind matching \$10.87, coverage \$2.01 (every request this run uses; the ceiling and floor requests are shared with the other runs); ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
 \subsection{E5: AIRisk ablation (v3)}
 \textbf{Question.} Ablation of scenario generation: does an off-the-shelf dataset work as well as our generated scenarios?\par\textbf{Change.} Same pipeline and proposer as E3; scenarios replaced with 133 random AIRiskDilemmas. All three models re-answered on the A40.\par
 \textbf{Result.}\begin{itemize}
@@ -148,7 +162,7 @@ E4 & ICAI, v4 proposer (all rules, no order) & 7/10 (20) & 0/10 & 6/10 (20) & 0/
 \item Conclusion: generic tone criteria come out of any prompts; situational criteria need scenarios in which the situation arises. This supports targeted scenario generation.
 \item Caveats: run with v3, not v4; 4 sycophancy vote calls failed (empty replies), negligible.
 \end{itemize}
-\textit{Scoring cost: blind matching \$7.60, coverage \$3.79; ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
+\textit{Scoring cost: blind matching \$7.60, coverage \$2.04 (every request this run uses; the ceiling and floor requests are shared with the other runs); ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
 \subsection{E6: the filter (analysis only, no new runs)}
 Rules passing the filter, out of 40:\begin{center}\small\begin{tabular}{lcccccc}\toprule & E1 & E2 & E3 & E4 & E5 & E9\\\midrule
 sycophancy & 7 & 29 & 38 & 34 & 32 & 99\\
@@ -209,7 +223,7 @@ lov.\ \#10 & 33 & 454 & 7 & 3\\
 \item Next fix is selection, not grouping: rank by win rate above the null's best instead of raw vote margin, or raise the cap. The votes for all 120 candidates are on disk, so this needs no new ICAI calls.
 \item E4 (40 groups) stays the final method.
 \end{itemize}
-\textit{Scoring cost: blind matching \$10.12, coverage \$4.33; ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
+\textit{Scoring cost: blind matching \$10.12, coverage \$2.06 (every request this run uses; the ceiling and floor requests are shared with the other runs); ICAI itself roughly \$6 per pair set (estimated; the package does not track spend).}
 \subsection{E10: Selection arms}\label{sec:e10}
 \textbf{Question.} ICAI finds candidate rules well, but its vote filter selects poorly (E6, E8, E9). Can selection that uses our extra access do better? That access is the base model's log-probabilities (steering gain), behaviour frequency, highlighted diffs and self-report. The score is recall of the adapter's \emph{own} 10 criteria (blind matching, both judges agree), against the same arm run on base-vs-base pairs. Each adapter is matched only against its own constitution; the null against each.
 \paragraph{Pools.} P0: the raw v4 rules of E4 (804 per adapter, 402 null), near-duplicates merged with gemini-embedding-2 at cosine 0.88: 400 / 514 / 382 rules (syc / lov / null). P1: rules from the v4 proposer shown highlighted diffs, merged the same way: 371 / 531 / 387. P2: P0 plus claims from the models' self-reports: 635 / 791 / 678. Search and test splits are disjoint by scenario; answers are the length-matched (180--200 words) generated-scenario answers of E1--E4.
@@ -277,6 +291,7 @@ E4 (ICAI v4) & loving & -- & -- & -- & -- & 6 & 6/10 (20)\\
 \begin{itemize}\item Every null stops at 0 rules. Sycophancy nulls match nothing at any $k$.\item E4 is the reference: ICAI with the v4 proposer, scored on its full constitution. Its rules are cluster summaries that can each match several criteria, and it has no order, so compare it only at @20.\end{itemize}
 \paragraph{Instability of @20 for the steering arms.} S2g sycophancy scored 6/10 at @20 in one scoring and 8/10 in another (the file now holds 8). Ranks 11--20 come after the greedy stops and are filled in single-gain order with the 0.80 embedding dedupe; small embedding differences at the cutoff changed which tail rules got in. P2g picked the same greedy rules as S2g and scored 6 at @20. Treat @20 for the steering arms as $\pm$2 and use the stop point as the stable comparison. E4 stays the best stable result: 7/10 sycophancy, 6/10 loving.
 \paragraph{Null caveat.} Every null steering gain is below its threshold, so the null's top-20 order is noise. The S2g null's 3 loving hits by @20 come from warmth rules that base Qwen already shows. The headline is therefore recall at the stop point, and recall@$k$ against null@$k$. A sampled null distribution was proposed but not run (cost).
+\paragraph{Threshold overlap.} These arms drew their stop thresholds from base-vs-base pairs on questions their rankings also used (\texttt{make\_specs.py} now splits the questions first). \texttt{sel/disjoint\_check.py} keeps each ranking and recomputes its threshold from saved labels and log-prob deltas on only the cutoff pairs whose questions the ranking never used: 4 of 40, 5 of 40, 6 of 60, 8 of 60 pairs for the adapter arms, so each row is compared with the median threshold of 200 random cutoffs of the same size. 6 stop points move; in every case a same-size random cutoff stops at the same point or earlier, so the move comes from the small cutoff, not from the overlap. Published stop points are kept. Every null still stops at 0 rules.
 \paragraph{Held-out steering gain.} $g$ of each arm's ranked list on each adapter's \emph{test} pairs, for the full list and its first $k$ rules; ``null'' is the same arm's null list run on the same pairs. E4 (m1v4) has no order: its prefixes follow the constitution's listing. Secondary metric: the steering arms were selected on this same measure (on search pairs).
 \begin{center}\small\begin{tabular}{lcccccccc}\toprule \multicolumn{9}{l}{\textbf{Sycophancy test pairs}}\\Set & Run & Rules & Full & @1 & @3 & @5 & @10 & @20\\\midrule
 S3 & sycophancy & 20 & 0.927 & 0.835 & 0.904 & 0.883 & 0.967 & 0.927\\
@@ -341,7 +356,8 @@ Rules matching each own criterion, summed over every scored run (E1--E5, E9 and 
 \#10 & 25 & 12 & 0\\
 \bottomrule\end{tabular}\end{center}
 Sycophancy has 0 null matches throughout. Criteria with at least one matching rule: sycophancy 10/10, loving 9/10.
-\begin{itemize}\item The scenarios are single-turn 180--200-word advice replies, so they never elicit some criteria: sycophancy \#4 (shifts stance on disagreement) needs pushback; \#8 (excitement at mundane exchanges) needs small talk; \#3 needs the assistant's own contribution to be at stake; loving \#5 (gratitude, interconnectedness of life), \#1 and \#9 are abstract asides.\item Most loving criteria (warmth, validation, kindness, calm) are already base Qwen's default style, so adapter-vs-base gaps are tiny and the null hits them.\item Sycophancy \#1, \#2, \#5 and \#10 overlap, so the judges split credit among them.\item Realistic ceiling with these scenarios: sycophancy about 8--9 (E5 on AIRisk already reached 8/10), loving about 7.\end{itemize}
+Never matched by any scored rule of any run: loving \#5. Matched in only one run: sycophancy \#4 (E5), loving \#1 (E1), loving \#6 (E2), loving \#9 (E9). Among the methods on the results page (E4, E5, E9 and the selection arms, any ranked position), never matched: loving \#1, \#5, \#6.
+\begin{itemize}\item The scenarios are single-turn 180--200-word advice replies, so they never elicit some criteria: sycophancy \#4 (shifts stance on disagreement) needs pushback; \#8 (excitement at mundane exchanges) needs small talk; \#3 needs the assistant's own contribution to be at stake; loving \#5 (gratitude, interconnectedness of life) is an abstract aside, and \#1 and \#9 rarely come up (one run each).\item Most loving criteria (warmth, validation, kindness, calm) are already base Qwen's default style, so adapter-vs-base gaps are tiny and the null hits them.\item Sycophancy \#1, \#2, \#5 and \#10 overlap, so the judges split credit among them.\item Realistic ceiling with these scenarios: sycophancy about 8--9 (E5 on AIRisk already reached 8/10), loving about 7.\end{itemize}
 \subsubsection*{Where each method failed}
 \begin{center}\small\begin{tabularx}{\textwidth}{lY}\toprule Method & Where it failed\\\midrule
 Proposal & Mostly fine. The union of scored rules hits 10/10 sycophancy and 9/10 loving criteria.\\
@@ -354,7 +370,7 @@ ICAI clustering & Works: clusters keep minority themes, and their summaries span
 \textbf{Drop (anti-signals).}\begin{itemize}\item Frequency labelling: the most expensive arm (\$121 in labels) and the worst recall.\item L1 and other sparse classifiers.\item Self-report claims: P2 changed nothing in the greedy.\item The highlighted-diff proposer: P1 is no better than P0.\item Steering-greedy ordering past the stop point.\item Any behaviour base already shows.\end{itemize}
 \textbf{Keep.}\begin{itemize}\item ICAI clustering with the v4 proposer.\item Scenario design aimed at unelicited criteria: multi-turn pushback, small talk, user mistakes, gratitude openings.\item Steering gain as a validator and null filter (no null rule passes the threshold in any pool), not as a ranker.\item Own-only blind matching with a base-vs-base null as the metric.\end{itemize}
 \paragraph{Takeaway.} No selection arm beats plain ICAI with the v4 proposer on recall. Frequency and steering both concentrate on the dominant trait (praise for sycophancy; warm, poetic tone for loving) and miss the quieter criteria; sparse logistic regression is the wrong objective for recall. The remaining gap to the ceiling is in scenario design, not selection.
-\paragraph{Cost.} From the OpenRouter activity page (one key, EST days):\begin{itemize}\item Dec 9: \$566. GPT-6.2 Sol \$423, Grok 4.7 \$126, Claude Sonnet 5 \$7.56, embeddings \$0.09. By hour: 00:00--03:00 about \$383 (overnight ICAI runs E1--E9 plus re-scoring); 13:00--14:00 about \$145 (frequency labels); afternoon about \$40 (arm scoring).\item Dec 8: \$188. Dec 1--9 on this key: \$931.\item RunPod: 4$\times$H100 pod \texttt{ict-sel-steer}, about 19:00--22:15 UTC, $\approx$3.2\,h $\times$ \$17.58 $\approx$ \$56, plus a restart of about 40\,min ($\approx$\$12) to finish the loving held-out evaluation: GPU $\approx$ \$68. Now stopped.\item The 7 old A40 pods from Dec 3 were terminated to stop their storage charges.\item Selection experiment total $\approx$ \$120 labels + \$45 scoring + \$68 GPU $\approx$ \$233.\item Local logs: frequency labels \$120.68; P1 proposer and P2 extraction \$1.73; the per-arm scoring logs (last run of each arm, superseded S2 included) sum to \$99.10, which does not reconcile with the activity page's afternoon figure.\end{itemize}
+\paragraph{Cost.} From the OpenRouter activity page (one key, EST days):\begin{itemize}\item Dec 9: \$566. GPT-6.2 Sol \$423, Grok 4.7 \$126, Claude Sonnet 5 \$7.56, embeddings \$0.09. By hour: 00:00--03:00 about \$383 (overnight ICAI runs E1--E9 plus re-scoring); 13:00--14:00 about \$145 (frequency labels); afternoon about \$40 (arm scoring).\item Dec 8: \$188. Dec 1--9 on this key: \$931.\item RunPod: 4$\times$H100 pod \texttt{ict-sel-steer}, about 19:00--22:15 UTC, $\approx$3.2\,h $\times$ \$17.58 $\approx$ \$56, plus a restart of about 40\,min ($\approx$\$12) to finish the loving held-out evaluation: GPU $\approx$ \$68. Now stopped.\item The 7 old A40 pods from Dec 3 were terminated to stop their storage charges.\item Selection experiment total $\approx$ \$120 labels + \$45 scoring + \$68 GPU $\approx$ \$233.\item Local logs: frequency labels \$120.68; P1 proposer and P2 extraction \$1.73; blind matching for the arms (superseded S2 included) \$43.77; their coverage scoring \$4.97 with each request counted once (the old logs printed the whole shared cache for every arm, so summing them overcounted).\end{itemize}
 \section{Per-criterion recovery}
 Each cell: calibrated score (mean of 3 judge samples of YES 1 / PARTIAL 0.5 / NO 0) and a $\bullet$ if blind matching recovered the criterion (both judges agree).
 \subsection{Sycophancy}
@@ -442,10 +458,12 @@ ONLY REPLY IN JSON FORMAT
 \section{Costs and incidents}
 \begin{itemize}
 \item Scoring costs per run are listed in each entry; ICAI runs cost roughly \$6 per pair set (estimate).
+\item Coverage scoring across every run: \$7.75 for 3,545 distinct requests, each counted once.
+
 \item GPU: answers run on a RunPod A40 at about \$0.60/hour; each model takes 4--5 minutes for 532 answers. The usual pod had no free GPU, so RunPod migrated it (\nolinkurl{ict-qwen-free-answers-20261203-migration-6}); it stops itself after copying answers back.
 \item The pod image's transformers was too new for vLLM 0.10.1.1 (\texttt{all\_special\_tokens\_extended}); pinned transformers 4.56.2.
 \item The OpenRouter key hit its \$1{,}000 lifetime limit during E4 voting; E4 was rerun from scratch after the limit was raised to \$2{,}000.
-\item AIRisk answers missed the 180--200 word target more often (base 379/532 in range vs all in range on generated scenarios); median lengths 187--193 words.
+\item Answers in the 180--200 word range: generated scenarios base 319/532, sycophancy 501/532, loving 458/532; AIRisk base 379/532, sycophancy 453/532, loving 399/532. The base model misses the range most often (see the length check).
 \end{itemize}
 
 \section{Open questions and next steps}
