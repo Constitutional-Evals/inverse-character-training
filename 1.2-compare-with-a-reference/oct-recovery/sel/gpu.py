@@ -187,14 +187,20 @@ def steer(pool, pos, neg, out, rounds=20, K=64, reuse=None, sim=None):
     single, single_delta = {}, {}
     for f in map(here, [reuse] if isinstance(reuse, str) else (reuse or [])):
         if not os.path.exists(f): continue
-        R = json.load(open(f)); assert R["pos"] == pos and R["neg"] == neg, f"reuse {f}: different answers"
+        R = json.load(open(f))
+        if R["pos"] != pos or R["neg"] != neg:
+            print(f"skipping reuse from {f}: different answer pairs", flush=True)
+            continue
+        recorded = R.get("rule_texts", {})
         for i in ids:
-            if i in R["single"] and i not in single: single[i] = R["single"][i]; single_delta[i] = R["single_delta"][i]
+            if i not in single and recorded.get(i) == P[i]:
+                single[i] = R["single"][i]
+                single_delta[i] = R["single_delta"][i]
     new = [i for i in ids if i not in single]
     if new:
         single.update(zip(new, S.gains([[P[i]] for i in new]))); single_delta.update(zip(new, S.last_delta))
     print(f"round 1: {len(new)} scored, {len(ids) - len(new)} reused", flush=True)
-    base = {"single": single, "single_delta": single_delta, "noise": S.noise, "pos": pos, "neg": neg}
+    base = {"single": single, "single_delta": single_delta, "noise": S.noise, "pos": pos, "neg": neg, "rule_texts": P}
     if rounds <= 1: json.dump(base, open(out, "w")); return
     order = sorted(ids, key=single.get, reverse=True)
     chosen = [order[0]]; blocked = set(sim.get(order[0], [])); g_cur = single[order[0]]
@@ -226,6 +232,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("job"); ap.add_argument("--spec"); ap.add_argument("--out")
     a = ap.parse_args(); a.spec, a.out = here(a.spec), here(a.out)
     spec = json.load(open(a.spec)) if a.spec else {}
+    if a.out: os.makedirs(os.path.dirname(a.out), exist_ok=True)
     if a.job == "highlight": highlight(a.out)
     elif a.job == "selfreport": selfreport(a.out, spec["train_ids"])
     elif a.job == "steer": steer(spec["pool"], spec["pos"], spec["neg"], a.out, spec.get("rounds", 20), spec.get("K", 64), spec.get("reuse"), spec.get("sim"))

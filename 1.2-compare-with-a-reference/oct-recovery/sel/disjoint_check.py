@@ -13,7 +13,10 @@ import numpy as np
 from common import *
 h = lambda x: int(hashlib.sha256(x.encode()).hexdigest(), 16)
 sid = lambda k: k.split("|")[1]
-SETS = json.load(open(f"{H}/specs/sets.json"))["search"]
+archive = json.load(open(f"{H}/specs/sets.json"))
+if "cutoff" in archive:
+    sys.exit("disjoint_check.py requires the archived E10 inputs. Set OCT_DATA to the original archive.")
+SETS = archive["search"]
 pairs = lambda r: sorted(zip(*SETS[r]), key=lambda p: h(p[0]))
 RUNS = ("sycophancy", "loving", "null")
 
