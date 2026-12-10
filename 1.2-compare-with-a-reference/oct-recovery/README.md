@@ -143,9 +143,13 @@ export PREFIX=m1v4
 python "$CODE/icai/length_check.py"    # length rule vs recovered constitution on held-out pairs (saved votes only)
 python "$CODE/icai/analyse.py"         # held-out accuracy -> icai_results_m1v4.json
 python "$CODE/icai/match_own.py"       # blind recall vs own constitution -> match_own_scores_m1v4.json
+python "$CODE/icai/match_own.py" --from-raw   # rescore the saved judgments only (no judge calls); E9 needs MATCH_SET=filtered
 python "$CODE/icai/coverage_score.py"  # calibrated coverage -> coverage_results_m1v4.json
 python "$CODE/icai/merge_check.py"     # E8: grouping-loss check (optional)
 ```
+
+`match_own.py` writes scores only when every judgment came back (principles × targets × 2 judges × 3 samples); otherwise it
+exits 1 and keeps the last complete scores. `python icai/test_match_own.py` checks the vote counting on a small fixture.
 
 **6. Method branches** (`cd "$CODE/sel"`; the GPU steps need `MODELS`):
 ```bash
