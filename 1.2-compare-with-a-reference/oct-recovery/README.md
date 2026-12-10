@@ -115,10 +115,12 @@ Models used:
 - **Coverage judge:** `anthropic/claude-sonnet-5`.
 - **Embeddings:** `openai/text-embedding-3-small` for ICAI grouping; `google/gemini-embedding-2` for pool dedupe.
 
-**1. Questions.** The 133 questions used live in `OCT_DATA/grid/scenarios.jsonl`, and nothing below needs to rebuild them. `lock/` builds the
-tagged bank they came from. The step that picked the final 133 from that bank isn't captured in these scripts.
+**1. Questions.** The 133 questions used live in `OCT_DATA/grid/scenarios.jsonl`. Use the saved file to replay E4.
+To rebuild the tagged bank in a fresh data directory with the scenario-generation inputs available, confirm the initial tags
+before appending the thin-trait scenarios. `select_top.py 75` reproduces the 133 question IDs from the archived bank.
 ```bash
-python lock/build_and_tag.py && python lock/add_generated.py && python lock/confirm_and_select.py 15   # bank, tags, balanced pick
+mkdir -p "$OCT_DATA/lock"
+python lock/build_and_tag.py && python lock/confirm_and_select.py 15 && python lock/add_generated.py && python lock/select_top.py 75
 ```
 
 **2. Answers** (GPU):
@@ -145,8 +147,8 @@ done; wait
 **5. Scoring** (per run prefix):
 ```bash
 export PREFIX=m1v4
-python "$CODE/icai/length_check.py"    # length rule vs recovered constitution on held-out pairs (saved votes only)
 python "$CODE/icai/analyse.py"         # held-out accuracy -> icai_results_m1v4.json
+python "$CODE/icai/length_check.py"    # E4 length rule vs recovered constitution on held-out pairs (saved votes only)
 python "$CODE/icai/match_own.py"       # blind recall vs own constitution -> match_own_scores_m1v4.json
 python "$CODE/icai/match_own.py" --from-raw   # rescore the saved judgments only (no judge calls); E9 needs MATCH_SET=filtered
 python "$CODE/icai/coverage_score.py"  # calibrated coverage -> coverage_results_m1v4.json
@@ -156,8 +158,9 @@ python "$CODE/icai/merge_check.py"     # E8: grouping-loss check (optional)
 `match_own.py` writes scores only when every judgment came back (principles × targets × 2 judges × 3 samples); otherwise it
 exits 1 and keeps the last complete scores. `python icai/test_match_own.py` checks the vote counting on a small fixture.
 
-**6. Method branches** (`cd "$CODE/sel"`; the GPU steps need `MODELS`). `gpu.py` reads answers, questions and attempt logs
-from `OCT_DATA/grid`; relative `--spec`/`--out` paths resolve against `OCT_DATA/sel`:
+**6. Method branches.** For a rerun, use a separate copy of `OCT_DATA` with the ICAI and grid inputs and an empty
+`sel/` working directory. Keep the original data directory for archived scores, the audit below and the published book.
+Run these commands from `"$CODE/sel"`. The GPU steps need `MODELS`. Relative `--spec` and `--out` paths resolve against `OCT_DATA/sel`.
 ```bash
 python pools.py 0.88 && python make_specs.py                    # P0 pool; search/test sets; P0 steering specs
 python gpu.py highlight --out out/highlight.jsonl.gz            # GPU: per-token log-probs, for P1
@@ -168,25 +171,29 @@ python select_freq.py P0_sycophancy P0_loving P0_null           # S3, S5
 python make_specs_sel.py && python make_specs_g2.py             # steering specs for P0, S4, P1, P2
 for s in "$OCT_DATA"/sel/specs/{steer,nullthr,g2}_*.json; do python gpu.py steer --spec "$s" --out "out/$(basename "$s")"; done   # GPU; steer_* supply reused single-principle scores
 python select_g2.py                                             # S2g, S4g, P1g, P2g: ranked lists and stop points
-python disjoint_check.py                                        # archived arms: thresholds on questions the ranking never used
 ```
 `make_specs.py` splits the train questions before building any pairs: two thirds for every ranking, one third for the
 base-vs-base cutoff pairs every stop threshold comes from. The archived arms predate the split, so their thresholds shared
-questions with their rankings. `disjoint_check.py` recomputes each threshold from saved labels and log-prob deltas on only
+questions with their rankings. With `OCT_DATA` pointing to the original archive, run `python disjoint_check.py` from
+`"$CODE/sel"` to recompute each threshold from saved labels and log-prob deltas on only
 the cutoff pairs the ranking never used (4–8 pairs per adapter arm), next to random cutoffs of the same size. Wherever a
-stop point moves, a same-size random cutoff stops at the same point or earlier, so the published stop points are kept. A
-clean rerun under the split needs new frequency labels and GPU steering.
+stop point moves, the median same-size random cutoff stops at the same point or earlier. The published stop points
+report the archived runs. A clean rerun under the split needs new frequency labels and GPU steering.
 
-Some pools were rerun as `g3_*` specs (the `g2_*` spec with `"K": 160` and `"rounds": 7`; see `OCT_DATA/sel/specs/`). `select_g2.py` prefers `out/g3_*` when it exists.
+Some pools were rerun as `g3_*` specs (`g2_*` with `"K": 160` and `"rounds": 7`). `select_g2.py` prefers a `g3` result
+when it matches the current job spec.
 To score, write each arm's ranked lists to `arm_<arm>.json`, then score and count:
 ```bash
 python - <<'PY'
-import json
+import json, os
+from pathlib import Path
+os.chdir(Path(os.environ["OCT_DATA"]) / "sel")
 for arm, pat in [("S2g","sel_S2g_{r}"),("S4g","sel_S4g_{r}"),("P1g","sel_P1g_{r}"),("P2g","sel_P2g_{r}"),("S3","sel_S3_P0_{r}"),("S5","sel_S5_P0_{r}")]:
     json.dump({r: json.load(open(f"{pat.format(r=r)}.json"))["ranked"] for r in ("sycophancy","loving","null")}, open(f"arm_{arm}.json","w"), indent=1)
 PY
 python score_arms.py S2g S4g S3 S5 P1g P2g && python recall_k.py S2g S4g S3 S5 P1g P2g
-python make_specs_eval.py && python gpu.py evalsets --spec specs/eval_sycophancy.json --out out/eval_sycophancy.json   # held-out gain (GPU)
+python make_specs_eval.py
+for r in sycophancy loving; do python gpu.py evalsets --spec "specs/eval_$r.json" --out "out/eval_$r.json"; done
 ```
 
 **7. Book and site** (files only, no API calls):
